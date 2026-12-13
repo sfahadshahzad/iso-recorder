@@ -1,6 +1,6 @@
 # ISO Recorder — Remote control (OSC, MIDI, Stream Deck)
 
-Version 3.9. Control the recording from a lighting or show-control desk, a tablet (TouchOSC and similar), a MIDI
+Version 4.0. Control the recording from a lighting or show-control desk, a tablet (TouchOSC and similar), a MIDI
 controller or a Stream Deck (through Bitfocus Companion). All three ways use the same commands, so they behave the same.
 
 - [Quick start](#quick-start)
@@ -66,7 +66,7 @@ It can be combined with the reply, or the reply can be switched off.
 
 | Path | Type | Value |
 | --- | --- | --- |
-| `/isorec/version` | string | Program version, e.g. `3.9` |
+| `/isorec/version` | string | Program version, e.g. `4.0` |
 | `/isorec/session` | string | Session name (empty = unnamed) |
 | `/isorec/view` | string | `2x2`, `3x3`, `4x4`, `2+8` or `list` |
 | `/isorec/channels` | int | Number of channels |
@@ -158,9 +158,9 @@ for the status and gives you actions, feedbacks, variables and ready-made button
 
 ### Install the module
 
-The module is in the release as `isorecorder-3.9.0.tgz` (and in the program folder, `companion\`).
+The module is in the release as `isorecorder-4.0.0.tgz` (and in the program folder, `companion\`).
 
-1. Companion → **Modules** → *Import module package* → choose `isorecorder-3.9.0.tgz`.
+1. Companion → **Modules** → *Import module package* → choose `isorecorder-4.0.0.tgz`.
    (Alternatively unpack the folder `companion\isorecorder` into Companion's *developer modules* folder.)
 2. **Connections** → *Add connection* → **Studio Krause: ISO Recorder**.
 3. Set **ISO Recorder address** (`127.0.0.1` when Companion runs on the same computer) and the **OSC port** (as in Settings, 8000).

@@ -1,6 +1,6 @@
 ﻿cmake_minimum_required(VERSION 3.24)
-project(IsoRecorder VERSION 3.9.0 LANGUAGES CXX)
-set(APP_VERSION_SHORT "3.9")
+project(IsoRecorder VERSION 4.0.0 LANGUAGES CXX)
+set(APP_VERSION_SHORT "4.0")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

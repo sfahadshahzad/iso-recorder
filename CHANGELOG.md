@@ -2,6 +2,16 @@
 
 Version numbers: 0.1, 0.2, … (version plan: `instrukcja_koncowa.md`, chapter 6).
 
+## 4.0
+
+- **DeckLink cards with several inputs** (issue #1): every input can now be selected. All inputs got the same number
+  because the program read it with the wrong type, so it always opened the first one; the 3.7 change did not fix it.
+- Inputs are remembered by the permanent identifier of the card (`persistent-id`), so a saved list opens the same
+  inputs after a restart. Lists saved by 3.x are matched by the input name.
+- A new DeckLink channel takes the first input not used by another channel.
+- An input that is occupied by another channel or program has its own error message instead of "card not found".
+- Test: `tests\decklink_test.ps1` (no card needed). **Not checked on a real DeckLink card.**
+
 ## 3.9
 
 - Changed after the first 3.9 build without changing the number (the release files were replaced):

@@ -74,7 +74,8 @@ struct InputConfig {
     // zrodlo podawane elementowi fallbacksrc jako gotowy element (a nie adres): NDI i WebRTC
     bool customSource() const { return type == QLatin1String("ndi") || type == QLatin1String("whep"); }
     int screenIndex = 0;                          // ekran: numer monitora
-    int deckIndex = 0;                            // DeckLink: numer wejscia karty (device-number)
+    qint64 deckId = -1;                           // DeckLink: staly identyfikator wejscia (persistent-id); -1 = nieznany
+    int deckIndex = 0;                            // DeckLink: numer urzadzenia, uzywany tylko bez identyfikatora i nazwy
     QString deckName;
     // dzwiek przychodzi razem z obrazem (strumien sieciowy, karta DeckLink) - pole "Audio source" nie ma zastosowania
     bool embeddedAudio() const { return isNetwork() || type == QLatin1String("decklink"); }

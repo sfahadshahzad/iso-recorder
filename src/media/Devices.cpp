@@ -1,6 +1,7 @@
 #include "Devices.h"
 
 #include <gst/gst.h>
+#include <QCollator>
 #include <windows.h>
 #include <dwmapi.h>
 
@@ -165,8 +166,49 @@ QList<Devices::Info> Devices::ndiSources() {
     return out;
 }
 
-QList<Devices::Info> Devices::decklinks() {
-    QList<Info> out;
+Devices::DeckInput Devices::deckInput(const QString& name, const GstStructure* properties) {
+    DeckInput in;
+    in.name = name;
+    if (!properties) return in;
+    guint number = 0;       // guint we wtyczce: gst_structure_get_int zawsze tu zawodzi (issue #1)
+    if (gst_structure_get_uint(properties, "device-number", &number)) in.number = int(number);
+    gint64 id = 0;          // wtyczka pomija pole, gdy identyfikator to 0
+    if (gst_structure_get_int64(properties, "persistent-id", &id)) in.persistentId = id;
+    return in;
+}
+
+int Devices::findDeck(const QList<DeckInput>& inputs, qint64 persistentId, const QString& name, int number) {
+    if (persistentId >= 0)
+        for (int i = 0; i < inputs.size(); ++i)
+            if (inputs.at(i).persistentId == persistentId) return i;
+    if (!name.isEmpty()) {
+        for (int i = 0; i < inputs.size(); ++i)
+            if (inputs.at(i).name == name) return i;
+        return -1;
+    }
+    if (persistentId >= 0) return -1;
+    // bez identyfikatora i nazwy: to samo wejscie, ktore otwiera "device-number" - wtyczka numeruje je wg persistent-id
+    QList<std::pair<qint64, int>> order;
+    for (int i = 0; i < inputs.size(); ++i)
+        order.append({inputs.at(i).persistentId >= 0 ? inputs.at(i).persistentId : inputs.at(i).number, i});
+    std::sort(order.begin(), order.end());
+    return number >= 0 && number < order.size() ? order.at(number).second : -1;
+}
+
+QString Devices::deckSelector(const QList<DeckInput>& inputs, qint64 persistentId, const QString& name, int number) {
+    const int at = findDeck(inputs, persistentId, name, number);
+    const qint64 id = at >= 0 ? inputs.at(at).persistentId : persistentId;      // zapamietane wejscie zniklo: blad, nie inne wejscie
+    if (id >= 0) return QStringLiteral("persistent-id=%1").arg(id);
+    return QStringLiteral("device-number=%1").arg(at >= 0 ? inputs.at(at).number : number);
+}
+
+QList<Devices::DeckInput> Devices::decklinks() {
+    QList<DeckInput> out;
+    if (const int fake = qEnvironmentVariableIntValue("ISOREC_FAKE_DECKLINK"); fake > 0) {
+        for (int i = 0; i < fake; ++i)
+            out.append({QStringLiteral("DeckLink Duo (%1) (Video Capture)").arg(i + 1), 1000 + i, i});
+        return out;
+    }
     GstDeviceMonitor* mon = gst_device_monitor_new();
     gst_device_monitor_add_filter(mon, "Video/Source/Hardware", nullptr);
     GList* devices = gst_device_monitor_get_devices(mon);
@@ -177,24 +219,61 @@ QList<Devices::Info> Devices::decklinks() {
         if (!el) continue;
         GstElementFactory* f = gst_element_get_factory(el);
         if (f && g_strcmp0(GST_OBJECT_NAME(f), "decklinkvideosrc") == 0) {
-            // Numer wejscia jest we wlasciwosciach urzadzenia. Na utworzonym elemencie GStreamer ustawia tylko
-            // "persistent-id", wiec jego "device-number" jest zawsze 0 (wszystkie wejscia wygladaly jak pierwsze).
-            gint number = 0;
-            if (GstStructure* p = gst_device_get_properties(d)) {
-                gst_structure_get_int(p, "device-number", &number);
-                gst_structure_free(p);
-            }
+            // Identyfikatory wejscia sa we wlasciwosciach urzadzenia (na utworzonym elemencie "device-number" to zawsze 0).
+            GstStructure* p = gst_device_get_properties(d);
             gchar* nameC = gst_device_get_display_name(d);
-            out.append({QString::fromUtf8(nameC), QString::number(number), {}, {}});
+            out.append(deckInput(QString::fromUtf8(nameC), p));
             g_free(nameC);
+            if (p) gst_structure_free(p);
         }
         gst_object_ref_sink(el);
         gst_object_unref(el);
     }
     g_list_free_full(devices, gst_object_unref);
     gst_object_unref(mon);
-    std::sort(out.begin(), out.end(), [](const Info& a, const Info& b) { return a.id.toInt() < b.id.toInt(); });
+    QCollator order;
+    order.setNumericMode(true);
+    std::sort(out.begin(), out.end(), [&order](const DeckInput& a, const DeckInput& b) { return order.compare(a.name, b.name) < 0; });
     return out;
+}
+
+QString Devices::decklinkSelfTest(int* failed) {
+    QString report;
+    int bad = 0;
+    auto check = [&](const char* what, bool ok) {
+        report += QStringLiteral("%1 %2\n").arg(QLatin1String(ok ? "ok  " : "FAIL"), QLatin1String(what));
+        if (!ok) ++bad;
+    };
+    // Cztery wejscia jak z wtyczki; kolejnosc identyfikatorow celowo inna niz numerow urzadzen.
+    const qint64 ids[] = {2100000003, 2100000001, 2100000004, 2100000002};
+    QList<DeckInput> cards, plain;
+    for (guint i = 0; i < 4; ++i) {
+        const QString name = QStringLiteral("DeckLink Duo (%1) (Video Capture)").arg(i + 1);
+        GstStructure* s = gst_structure_new("properties", "device-number", G_TYPE_UINT, i, "persistent-id", G_TYPE_INT64, gint64(ids[i]), nullptr);
+        cards.append(deckInput(name, s));
+        gst_structure_free(s);
+        s = gst_structure_new("properties", "device-number", G_TYPE_UINT, i, nullptr);
+        plain.append(deckInput(name, s));
+        gst_structure_free(s);
+    }
+    bool numbers = true, idsOk = true, byChoice = true, byNumber = true;
+    for (int i = 0; i < 4; ++i) {
+        numbers = numbers && cards.at(i).number == i && plain.at(i).number == i;
+        idsOk = idsOk && cards.at(i).persistentId == ids[i] && plain.at(i).persistentId == -1;
+        byChoice = byChoice && deckSelector(cards, ids[i], cards.at(i).name, i) == QStringLiteral("persistent-id=%1").arg(ids[i]);
+        byNumber = byNumber && deckSelector(plain, -1, plain.at(i).name, i) == QStringLiteral("device-number=%1").arg(i);
+    }
+    check("device-number is read for all four inputs", numbers);
+    check("persistent-id is read, -1 when missing", idsOk);
+    check("each selected input gets its own persistent-id", byChoice);
+    check("without persistent-id each input gets its own device-number", byNumber);
+    check("3.x list: the name wins over device-number 0", deckSelector(cards, -1, cards.at(2).name, 0) == QStringLiteral("persistent-id=2100000004"));
+    check("unnamed input: same as device-number (persistent-id order)", findDeck(cards, -1, {}, 0) == 1 && findDeck(cards, -1, {}, 3) == 2);
+    check("saved persistent-id wins over the name", findDeck(cards, ids[3], cards.at(0).name, 0) == 3);
+    check("missing card: not replaced by another input", deckSelector(cards, 7, QStringLiteral("DeckLink Mini"), 0) == QStringLiteral("persistent-id=7"));
+    check("no cards: device-number is kept", deckSelector({}, -1, QStringLiteral("DeckLink 3"), 2) == QStringLiteral("device-number=2"));
+    if (failed) *failed = bad;
+    return report + QStringLiteral("errors=%1\n").arg(bad);
 }
 
 const Devices::All& Devices::list(bool refresh) {

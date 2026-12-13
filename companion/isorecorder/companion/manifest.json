@@ -5,7 +5,7 @@
 	"name": "isorecorder",
 	"shortname": "isorec",
 	"description": "Control ISO Recorder: start, stop, pause and split recording of each channel or of the selected channels, select channels, switch the view, and show the status on Stream Deck buttons",
-	"version": "3.9.0",
+	"version": "4.0.0",
 	"license": "MIT",
 	"repository": "git+https://github.com/studiokrause/iso-recorder.git",
 	"bugs": "https://github.com/studiokrause/iso-recorder/issues",

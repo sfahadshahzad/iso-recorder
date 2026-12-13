@@ -741,13 +741,14 @@ void Inspector::fillDevices(const QString& type) {
     } else if (type == QLatin1String("ndi")) {
         for (const Devices::Info& d : Devices::ndiSources()) m_device->addItem(d.name, QStringList{d.id, d.name});
     } else if (type == QLatin1String("decklink")) {
-        const QList<Devices::Info> cards = Devices::decklinks();
-        for (const Devices::Info& d : cards) m_device->addItem(QStringLiteral("%1: %2").arg(d.id.toInt() + 1).arg(d.name), QStringList{d.id, d.name});
+        const QList<Devices::DeckInput> cards = Devices::decklinks();
+        for (const Devices::DeckInput& d : cards)
+            m_device->addItem(d.name, QStringList{QString::number(d.persistentId), d.name, QString::number(d.number)});
         // karty nie zostaly wykryte (brak sterownika Desktop Video albo karty): wejscia mozna wskazac numerem
         if (cards.isEmpty())
             for (int i = 0; i < 4; ++i)
                 m_device->addItem(QStringLiteral("DeckLink %1  ·  %2").arg(i + 1).arg(T("not detected")),
-                                  QStringList{QString::number(i), QStringLiteral("DeckLink %1").arg(i + 1)});
+                                  QStringList{QStringLiteral("-1"), QStringLiteral("DeckLink %1").arg(i + 1), QString::number(i)});
     }
     for (int i = 0; i < m_device->count(); ++i) m_device->setItemData(i, m_device->itemText(i), Qt::ToolTipRole);
     m_device->setProperty("forType", type);
@@ -795,9 +796,16 @@ void Inspector::commitInput() {
         in.cameraMode = sameCamera ? m_camMode->currentData().toString() : QString();
     }
     if (in.type == QLatin1String("window") && !dev.value(0).isEmpty()) in.windowTitle = dev.value(0);
-    if (in.type == QLatin1String("decklink") && m_device->property("forType").toString() == QLatin1String("decklink")) {
-        in.deckIndex = dev.value(0).toInt();
-        in.deckName = dev.value(1);
+    if (in.type == QLatin1String("decklink")) {
+        if (before.type != in.type) {       // przejscie na DeckLink: zapamietane wejscie zostaje, nowy kanal bierze wolne
+            if (in.deckId < 0 && in.deckName.isEmpty()) pickFreeDeck(ch, in);
+        } else if (m_device->property("forType").toString() == QLatin1String("decklink") && !dev.isEmpty() &&
+                   m_device->currentIndex() != deckRow(in)) {
+            // pola wejscia zmieniaja sie tylko po wyborze innej pozycji - inaczej zmiana glosnosci restartowalaby kanal
+            in.deckId = dev.value(0).toLongLong();
+            in.deckName = dev.value(1);
+            in.deckIndex = dev.value(2).toInt();
+        }
     }
     if (in.type == QLatin1String("ndi")) {
         if (ch->config().in.type != QLatin1String("ndi")) in.uri.clear();      // adres SRT/RTSP nie jest nazwa zrodla NDI
@@ -814,7 +822,8 @@ void Inspector::commitInput() {
     if (in.audioType == QLatin1String("test")) ch->setAudioWave(au.value(3).toInt());
     ch->setInput(in);
     // Kanal o domyslnej nazwie (TEST n albo nadanej tu automatycznie) dostaje propozycje nazwy wg nowego zrodla.
-    const bool sourceChanged = before.type != in.type || before.screenIndex != in.screenIndex || before.deckIndex != in.deckIndex || before.cameraPath != in.cameraPath ||
+    const bool sourceChanged = before.type != in.type || before.screenIndex != in.screenIndex || before.deckIndex != in.deckIndex ||
+                               before.deckId != in.deckId || before.deckName != in.deckName || before.cameraPath != in.cameraPath ||
                                before.windowTitle != in.windowTitle || before.uri != in.uri;
     static const QRegularExpression defaultName(QStringLiteral("^TEST \\d+$"));
     const QString current = ch->config().name;
@@ -825,6 +834,35 @@ void Inspector::commitInput() {
     QTimer::singleShot(0, this, [this, guard, name] {       // po zamknieciu listy rozwijanej
         if (guard) offerRename(guard, name);
     });
+}
+
+// Pozycja wejscia DeckLink z ustawien kanalu na liscie urzadzen (-1, gdy jej nie ma) - wg tej samej reguly co potok.
+int Inspector::deckRow(const InputConfig& in) const {
+    if (m_device->property("forType").toString() != QLatin1String("decklink")) return -1;
+    QList<Devices::DeckInput> cards;
+    for (int i = 0; i < m_device->count(); ++i) {
+        const QStringList d = m_device->itemData(i).toStringList();
+        cards.append({d.value(1), d.value(0).toLongLong(), d.value(2).toInt()});
+    }
+    const int row = Devices::findDeck(cards, in.deckId, in.deckName, in.deckIndex);
+    return row < 0 && in.deckId < 0 ? Devices::findDeck(cards, -1, {}, in.deckIndex) : row;     // potok uzyje numeru
+}
+
+// Nowe wejscie DeckLink kanalu: pierwsze, ktorego nie uzywa inny kanal.
+void Inspector::pickFreeDeck(const Channel* ch, InputConfig& in) const {
+    const QList<Devices::DeckInput> cards = Devices::decklinks();
+    QList<int> used;
+    for (const Channel* other : m_mgr->channels()) {
+        const InputConfig& o = other->config().in;
+        if (other != ch && o.type == QLatin1String("decklink")) used << Devices::findDeck(cards, o.deckId, o.deckName, o.deckIndex);
+    }
+    for (int i = 0; i < cards.size(); ++i) {
+        if (used.contains(i)) continue;
+        in.deckId = cards.at(i).persistentId;
+        in.deckName = cards.at(i).name;
+        in.deckIndex = cards.at(i).number;
+        return;
+    }
 }
 
 // "Typ - urzadzenie", np. "NDI - STUDIO (Cam 1)", "Screen - 1 DELL U2412M", "SRT - 192.168.1.20:9000".
@@ -847,7 +885,11 @@ QString Inspector::suggestedName(Channel* ch) const {
         what = in.uri;
     } else if (in.type == QLatin1String("decklink")) {
         kind = QStringLiteral("DeckLink");
-        what = QStringLiteral("%1 %2").arg(in.deckIndex + 1).arg(in.deckName.startsWith(QLatin1String("DeckLink ")) ? QString() : in.deckName);
+        // "DeckLink Duo (2) (Video Capture)" -> "DeckLink - Duo (2)"
+        what = in.deckName;
+        what.remove(QStringLiteral(" (Video Capture)"));
+        if (what.startsWith(QLatin1String("DeckLink "))) what = what.mid(9);
+        if (what.isEmpty()) what = QString::number(in.deckIndex + 1);
     } else if (in.isNetwork() && !in.uri.trimmed().isEmpty()) {
         kind = in.type.toUpper();
         what = ch->sourceText().section(QLatin1Char(' '), 1);       // adres bez loginu i hasla
@@ -984,8 +1026,13 @@ void Inspector::refresh() {
     for (int i = 0; i < m_device->count(); ++i) {
         const QString id = m_device->itemData(i).toStringList().value(0);
         if ((in.type == QLatin1String("screen") && id.toInt() == in.screenIndex) || (in.type == QLatin1String("camera") && id == in.cameraPath) ||
-            (in.type == QLatin1String("window") && id == in.windowTitle) || (in.type == QLatin1String("ndi") && id == in.uri) ||
-            (in.type == QLatin1String("decklink") && id.toInt() == in.deckIndex)) devIndex = i;
+            (in.type == QLatin1String("window") && id == in.windowTitle) || (in.type == QLatin1String("ndi") && id == in.uri)) devIndex = i;
+    }
+    if (in.type == QLatin1String("decklink")) devIndex = deckRow(in);
+    if (in.type == QLatin1String("decklink") && devIndex < 0 && in.deckId >= 0) {       // zapamietanego wejscia nie ma w tym komputerze
+        const QSignalBlocker block(m_device);
+        m_device->addItem(in.deckName, QStringList{QString::number(in.deckId), in.deckName, QString::number(in.deckIndex)});
+        devIndex = m_device->count() - 1;
     }
     if (in.type == QLatin1String("ndi") && devIndex < 0 && !in.uri.isEmpty()) {       // zapamietane zrodlo nie jest teraz widoczne w sieci
         const QSignalBlocker block(m_device);

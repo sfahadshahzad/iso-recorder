@@ -398,7 +398,8 @@ QString Channel::sourceText() const {
     if (inputOff()) return T("Input off");
     if (m_cfg.in.type == QLatin1String("ndi")) return QStringLiteral("NDI ") + m_cfg.in.uri.trimmed();
     if (m_cfg.in.type == QLatin1String("decklink"))
-        return m_cfg.in.deckName.isEmpty() ? QStringLiteral("DeckLink %1").arg(m_cfg.in.deckIndex + 1) : m_cfg.in.deckName;
+        return m_cfg.in.deckName.isEmpty() ? QStringLiteral("DeckLink %1").arg(m_cfg.in.deckIndex + 1)
+                                           : QString(m_cfg.in.deckName).remove(QStringLiteral(" (Video Capture)"));
     if (m_cfg.in.isNetwork()) {
         QString a = networkUri();
         a = a.mid(a.indexOf(QLatin1String("://")) + 3);
@@ -523,11 +524,12 @@ QString Channel::sourceDescription() const {
     if (m_cfg.in.type == QLatin1String("decklink")) {
         // Karta Blackmagic DeckLink: tryb obrazu wykrywany automatycznie, obraz z przeplotem jest rozplatany,
         // dzwiek pochodzi z tego samego wejscia karty (osadzony w HDMI / SDI).
-        return QStringLiteral("decklinkvideosrc device-number=%1 mode=auto connection=auto ! queue ! deinterlace mode=auto "
+        const QString input = Devices::deckSelector(Devices::decklinks(), m_cfg.in.deckId, m_cfg.in.deckName, m_cfg.in.deckIndex);
+        return QStringLiteral("decklinkvideosrc %1 mode=auto connection=auto ! queue ! deinterlace mode=auto "
                               "! %2 ! videorate ! video/x-raw,framerate=%3 ! tee name=tv "
-                              "decklinkaudiosrc device-number=%1 ! queue ! audioconvert ! audioresample%4 "
+                              "decklinkaudiosrc %1 ! queue ! audioconvert ! audioresample%4 "
                               "! audio/x-raw,rate=48000,channels=2 ")
-            .arg(m_cfg.in.deckIndex).arg(scale, fps, gain);
+            .arg(input, scale, fps, gain);
     }
     QString video;
     if (m_cfg.in.type == QLatin1String("screen")) {
@@ -972,8 +974,12 @@ void Channel::startPreview() {
     }
     if (started == GST_STATE_CHANGE_FAILURE) {
         stopPreview();
-        setState(ChannelState::Error, m_cfg.in.type == QLatin1String("decklink")
-                     ? T("DeckLink card not found (check the card and the Desktop Video driver)") : T("cannot start the preview"));
+        QString why = T("cannot start the preview");
+        if (m_cfg.in.type == QLatin1String("decklink"))
+            why = Devices::findDeck(Devices::decklinks(), m_cfg.in.deckId, m_cfg.in.deckName, m_cfg.in.deckIndex) >= 0
+                      ? T("this DeckLink input is busy (another channel or program) or cannot be opened")
+                      : T("DeckLink card not found (check the card and the Desktop Video driver)");
+        setState(ChannelState::Error, why);
         scheduleRetry();
         return;
     }

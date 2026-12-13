@@ -1,6 +1,6 @@
 # ISO Recorder — User guide
 
-Version 3.9.
+Version 4.0.
 
 ## Contents
 
@@ -64,7 +64,7 @@ The **View** buttons in the header switch between five layouts:
 | **RTSP** | UDP or TCP interleaved |
 | **NDI** | automatic source discovery; NDI and NDI\|HX. Needs NDI Tools or the NDI Runtime |
 | **WebRTC** | from a WHEP endpoint |
-| **Blackmagic DeckLink** | SDI / HDMI, video-mode detection, deinterlacing. Needs Desktop Video. *Not yet verified on hardware* |
+| **Blackmagic DeckLink** | SDI / HDMI, video-mode detection, deinterlacing. Needs Desktop Video. On cards with several inputs every channel takes its own input (**Device**); close other programs that use it. *Not yet verified on hardware* |
 | **Camera** | UVC cameras and capture cards, selectable size and frame rate |
 | **Screen / window** | a whole screen or one window |
 | **Test generator** | bars, patterns, digital and analog clock, tone and ticks |

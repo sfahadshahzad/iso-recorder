@@ -1,6 +1,6 @@
 {
 	"name": "isorecorder",
-	"version": "3.9.0",
+	"version": "4.0.0",
 	"description": "Control ISO Recorder (OSC) from Bitfocus Companion / Stream Deck",
 	"main": "src/main.js",
 	"type": "module",

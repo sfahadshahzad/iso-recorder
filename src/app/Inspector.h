@@ -6,6 +6,7 @@
 
 class Channel;
 class ChannelManager;
+struct InputConfig;
 class MeterPane;
 class PreviewPane;
 class QCheckBox;
@@ -71,6 +72,8 @@ private:
     void fillDevices(const QString& type);
     void commitInput();
     QString suggestedName(Channel* ch) const;
+    int deckRow(const InputConfig& in) const;
+    void pickFreeDeck(const Channel* ch, InputConfig& in) const;
     void offerRename(Channel* ch, const QString& name);
     QHash<Channel*, QString> m_autoNames;       // nazwy nadane kanalom automatycznie (wg zrodla) w tej sesji
     QComboBox* m_pattern;

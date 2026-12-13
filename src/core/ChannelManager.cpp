@@ -474,6 +474,7 @@ QJsonObject channelToJson(const Channel* ch) {
                                               {QStringLiteral("windowTitle"), c.in.windowTitle},
                                               {QStringLiteral("cameraMode"), c.in.cameraMode},
                                               {QStringLiteral("screenIndex"), c.in.screenIndex},
+                                              {QStringLiteral("deckId"), QString::number(c.in.deckId)},     // tekst: liczba 64-bitowa
                                               {QStringLiteral("deckIndex"), c.in.deckIndex},
                                               {QStringLiteral("deckName"), c.in.deckName},
                                               {QStringLiteral("cameraPath"), c.in.cameraPath},
@@ -525,6 +526,9 @@ ChannelConfig channelFromJson(const QJsonObject& j, int number) {
     c.in.screenIndex = qBound(0, in.value(QStringLiteral("screenIndex")).toInt(), 15);
     c.in.deckIndex = qBound(0, in.value(QStringLiteral("deckIndex")).toInt(), 63);
     c.in.deckName = in.value(QStringLiteral("deckName")).toString();
+    bool deckIdOk = false;
+    const qint64 deckId = in.value(QStringLiteral("deckId")).toString().toLongLong(&deckIdOk);
+    c.in.deckId = deckIdOk && deckId >= 0 ? deckId : -1;
     c.in.cameraPath = in.value(QStringLiteral("cameraPath")).toString();
     c.in.cameraName = in.value(QStringLiteral("cameraName")).toString();
     const QJsonObject au = in.value(QStringLiteral("audio")).toObject();

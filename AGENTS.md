@@ -1,6 +1,6 @@
 # ISO Recorder — stan projektu i instrukcje dla kolejnego modelu
 
-Ten plik jest punktem wejścia. Przeczytaj go w całości, zanim cokolwiek zmienisz. Stan na 2026‑11‑12, wersja **3.9**. Wydania od 2.0 są publikowane jako Release na GitHubie.
+Ten plik jest punktem wejścia. Przeczytaj go w całości, zanim cokolwiek zmienisz. Stan na 2026‑11‑12, wersja **4.0**. Wydania od 2.0 są publikowane jako Release na GitHubie.
 
 ## 1. Co to jest
 
@@ -24,7 +24,7 @@ z tłumaczeniami PL, DE, ES, IT, FR.
 | `mockup/`, `interfejs.png` | wzorzec wyglądu |
 | `docs/zrzut_<wersja>.png` | zrzut okna na każdą wersję |
 
-## 3. Co działa (3.9)
+## 3. Co działa (4.0)
 
 - **Wejścia**: generator testowy, ekran i pojedyncze okno (`d3d11screencapturesrc`), kamera z wyborem rozmiaru obrazu
   (`mfvideosrc`), SRT, RTSP i NDI (`fallbacksrc`; NDI: lista źródeł z sieci w polu Device); dźwięk: sygnał testowy, cisza, dźwięk systemowy (loopback) i wejścia
@@ -248,7 +248,10 @@ sesji (`m_autoNames`). Pierwszy człon to krótka nazwa typu (Screen / Window / 
     `QMetaObject::invokeMethod(..., Qt::QueuedConnection)`; nigdzie nie wolno używać `gst_bus_pop` na tej szynie.
 17. Paczka musi mieć obok EXE biblioteki Visual C++ (`msvcp140*.dll`, `vcruntime140*.dll`): na starszym pakiecie w systemie
     program kończy się zaraz po ekranie powitalnym. `package.ps1` kopiuje je z `VC\Redist` i sprawdza wersję po wszystkich kopiach.
-18. DeckLink: numer wejścia czytaj z właściwości urządzenia (`GstDevice`), nie z utworzonego elementu (tam zawsze 0).
+18. DeckLink: identyfikatory wejścia czytaj z właściwości `GstDevice` (na utworzonym elemencie `device-number` to zawsze 0),
+    z typami jak we wtyczce: `device-number` to **guint**, `persistent-id` to gint64. `get_int` na guint po cichu zawodzi
+    (tak było do 3.9). Wejście wybieraj przez `persistent-id` (`Devices::deckSelector`). Bez karty: `--decklink-selftest`,
+    `ISOREC_FAKE_DECKLINK=4` (udawana lista wejść).
 
 ## 8. Testy (PowerShell, wymagają `ffprobe`)
 
@@ -261,6 +264,7 @@ sesji (`m_autoNames`). Pierwszy człon to krótka nazwa typu (Screen / Window / 
 | `tests\growing_test.ps1` | growing file: MP4 / MOV czytelne i rosnące w trakcie zapisu, split, pauza, zapis podwójny, awaria |
 | `tests\recovery_test.ps1` | odzyskiwanie po zabiciu programu w trakcie nagrania: MKV / TS / MP4 |
 | `tests\dir2_test.ps1` | druga lokalizacja: zapis podwójny, awaria drugiego folderu, folder zapasowy |
+| `tests\decklink_test.ps1` | wejścia DeckLink bez karty: odczyt właściwości, wybór wejścia, zapis listy |
 | `tests\codec_test.ps1` | kodeki H.264 / H.265 / AV1 / ProRes w MKV / TS / MP4 / MOV, split i pauza, ProRes 1080p |
 | `tests\copy_test.ps1` | zapis bez ponownego kodowania SRT / RTSP: plik zgodny ze strumieniem, split, pauza, zanik |
 | `tests\sched_test.ps1` | harmonogram: obliczenia okien, start co do klatki, podział, spóźniony start, wyjście na żywo w oknie |
