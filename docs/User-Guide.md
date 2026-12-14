@@ -98,11 +98,38 @@ independent pipeline.
 
 ## Timecode and markers
 
-**Timecode** starts at the time of day of the first recorded frame (computer clock) and then counts the frames of the
+**Timecode** starts at the time of day of the first recorded frame (computer clock, or LTC — see below) and then counts the frames of the
 file, so a pause leaves no gap in it. 29.97 and 59.94 fps use drop-frame. Channels started together get the same
 timecode. MOV files carry a timecode track; MP4, MKV and MPEG-TS do not — their timecode is in the `.json` sidecar.
 If your editing program needs the timecode inside the file, record to MOV.
 Stream copy gets timecode only when the sender announces one of the frame rates above.
+
+### Timecode from LTC
+
+LTC (linear timecode) is an audio signal from a timecode generator. In **Settings → Timecode (LTC)**:
+
+1. **LTC input** — the recording device the generator is connected to (line input or USB sound card), or an output
+   device marked *(system sound)*.
+2. **Audio channel** — left or right.
+3. **Recording timecode** — *LTC input* to use it for new recordings; *Computer clock* only shows it.
+
+The status bar shows the timecode that arrives and its frame rate (24, 25 or 30), or **LTC: no signal**.
+
+At REC every channel takes its start timecode from LTC, converted to the frame rate of the channel (25 fps LTC on a
+50 fps channel gives every second frame number). After that the timecode counts the frames of the file: it runs on
+through a pause, and the sidecar keeps the LTC read at each resume. Changing the setting does not affect recordings
+already running.
+
+- While a channel records with LTC selected, it shows a mark on its tile, in the list, in the inspector and in the
+  large preview: violet **LTC** (timecode from the signal), amber **LTC?** (signal lost before REC, counting on from
+  the last reading) or amber **LTC ✕** (no LTC received, computer clock).
+- **LTC offset (frames)** (Output tab) is added to the timecode of one channel. Use a negative value when its picture
+  arrives later than the LTC, for example over NDI or SRT.
+- With no LTC received the recording uses the computer clock; after a lost signal it counts on from the last reading.
+  The event log says which happened.
+- The accuracy depends on the delay of the audio input and of the video source. Check it once with your equipment, for
+  example by filming the generator's display, and set the offset.
+- LTC does not synchronize cameras (that is genlock).
 
 **Markers** are added to the selected channels that are recording with the **ADD MARKER** button in the *Selected channels*
 panel or the `M` key. Adding to all recording channels has its own shortcut (no default key). OSC, MIDI and Companion

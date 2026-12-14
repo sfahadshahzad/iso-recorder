@@ -15,6 +15,10 @@ void setDefaultOutput(const OutputConfig& out);
 // Karta dzwiekowa do odsluchu kanalu (id urzadzenia WASAPI; puste = domyslne wyjscie systemu).
 QString monitorDevice();
 void setMonitorDevice(const QString& id);
+// Wejscie LTC: id urzadzenia WASAPI (puste = wylaczone), loopback = dzwiek wyjscia, kanal 0 lewy / 1 prawy.
+struct LtcInput { QString device; bool loopback = false; int channel = 0; bool record = false; };
+LtcInput ltcInput();
+void setLtcInput(const LtcInput& in);
 // Szablon nazwy folderu dla "Split to new folder" (te same zmienne co w nazwie pliku, bez {part}).
 inline const char* const kSplitFolderDefault = "{session}_{date}_{time}";
 QString splitFolderTemplate();

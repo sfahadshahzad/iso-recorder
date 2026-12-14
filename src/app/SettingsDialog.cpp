@@ -254,6 +254,37 @@ SettingsDialog::SettingsDialog(QWidget* parent, RemoteControl* remote) : QDialog
     row(T("Sound card"), m_monitor);
     v->addLayout(g);
 
+    // ---- timecode z wejscia LTC
+    v->addWidget(heading(T("Timecode (LTC)")));
+    v->addWidget(note(T("Linear timecode from an audio input. The status bar shows what arrives. A recording can take its start timecode from it instead of the computer clock.")));
+    g = new QGridLayout;
+    g->setColumnStretch(1, 1);
+    g->setHorizontalSpacing(12);
+    r = 0;
+    m_ltc = new QComboBox;
+    m_ltc->setObjectName(QStringLiteral("ltcInput"));      // --tab-ltc
+    m_ltc->addItem(T("Off"), QString());
+    for (const Devices::Info& d : Devices::list().audioInputs) m_ltc->addItem(d.name, QStringLiteral("d:") + d.id);
+    for (const Devices::Info& d : Devices::list().audioLoopbacks)
+        m_ltc->addItem(T("%1 (system sound)").arg(d.name), QStringLiteral("l:") + d.id);
+    const AppSettings::LtcInput ltc = AppSettings::ltcInput();
+    const QString ltcKey = ltc.device.isEmpty() ? QString() : (ltc.loopback ? QStringLiteral("l:") : QStringLiteral("d:")) + ltc.device;
+    // zapamietane urzadzenie, ktorego teraz nie ma, zostaje na liscie (OK nie moze go po cichu skasowac)
+    if (!ltcKey.isEmpty() && m_ltc->findData(ltcKey) < 0) m_ltc->addItem(T("Device not connected"), ltcKey);
+    m_ltc->setCurrentIndex(qMax(0, m_ltc->findData(ltcKey)));
+    row(T("LTC input"), m_ltc);
+    m_ltcChannel = new QComboBox;
+    m_ltcChannel->addItem(T("Left"), 0);
+    m_ltcChannel->addItem(T("Right"), 1);
+    m_ltcChannel->setCurrentIndex(ltc.channel);
+    row(T("Audio channel"), m_ltcChannel);
+    m_tcSource = new QComboBox;
+    m_tcSource->addItem(T("Computer clock"), false);
+    m_tcSource->addItem(T("LTC input"), true);
+    m_tcSource->setCurrentIndex(ltc.record ? 1 : 0);
+    row(T("Recording timecode"), m_tcSource);
+    v->addLayout(g);
+
     // ---- split do nowego folderu
     v->addWidget(heading(T("Split to new folder")));
     v->addWidget(note(T("The folder is created inside the channel's recording folder. The same variables as in the file name, without {part}.")));
@@ -429,6 +460,9 @@ void SettingsDialog::save() {
     fmt.fps = m_fps->currentData().toInt();
     AppSettings::setDefaultFormat(fmt);
     AppSettings::setMonitorDevice(m_monitor->currentData().toString());
+    const QString ltcKey = m_ltc->currentData().toString();
+    AppSettings::setLtcInput({ltcKey.mid(2), ltcKey.startsWith(QLatin1String("l:")), m_ltcChannel->currentData().toInt(),
+                              m_tcSource->currentData().toBool()});
     AppSettings::setSplitFolderTemplate(m_folderTemplate->text());
     AppSettings::setRenameOnSource(m_rename->currentData().toString());
     AppSettings::RemoteConfig rc;

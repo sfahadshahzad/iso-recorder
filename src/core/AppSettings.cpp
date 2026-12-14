@@ -61,6 +61,23 @@ void AppSettings::setDefaultOutput(const OutputConfig& o) {
 QString AppSettings::monitorDevice() { return store().value(QStringLiteral("monitorDevice")).toString(); }
 void AppSettings::setMonitorDevice(const QString& id) { store().setValue(QStringLiteral("monitorDevice"), id); }
 
+AppSettings::LtcInput AppSettings::ltcInput() {
+    QSettings s = store();
+    LtcInput in;
+    in.device = s.value(QStringLiteral("ltc/device")).toString();
+    in.loopback = s.value(QStringLiteral("ltc/loopback"), false).toBool();
+    in.channel = s.value(QStringLiteral("ltc/channel"), 0).toInt() == 1 ? 1 : 0;
+    in.record = s.value(QStringLiteral("ltc/record"), false).toBool();
+    return in;
+}
+void AppSettings::setLtcInput(const LtcInput& in) {
+    QSettings s = store();
+    s.setValue(QStringLiteral("ltc/device"), in.device);
+    s.setValue(QStringLiteral("ltc/loopback"), in.loopback);
+    s.setValue(QStringLiteral("ltc/channel"), in.channel);
+    s.setValue(QStringLiteral("ltc/record"), in.record);
+}
+
 QString AppSettings::splitFolderTemplate() {
     const QString t = store().value(QStringLiteral("splitFolderTemplate")).toString().trimmed();
     return t.isEmpty() ? QString::fromLatin1(kSplitFolderDefault) : t;

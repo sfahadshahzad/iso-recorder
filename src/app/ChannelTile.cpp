@@ -10,6 +10,7 @@
 
 #include "PreviewDialog.h"
 #include "Theme.h"
+#include "Widgets.h"
 #include "core/ChannelManager.h"
 #include "core/Lang.h"
 
@@ -176,6 +177,8 @@ void ChannelTile::paintEvent(QPaintEvent*) {
         p.setPen(Qt::white);
         p.drawText(rr.adjusted(18, 0, -6, 0), Qt::AlignVCenter | Qt::AlignLeft, t);
     }
+    // zrodlo timecode: pod czasem nagrania, na lewo od sluchawek
+    paintTimecodeMark(p, m_ch, r.vid.right() - 8 - 17 - 6, r.vid.top() + 29, 15, true);
     // zaplanowany start (prawy gorny rog, w miejscu czasu nagrania): godzina, a dla innego dnia takze data
     if (m_ch->waitingForSchedule()) {
         const QDateTime nx = m_ch->scheduleNext();

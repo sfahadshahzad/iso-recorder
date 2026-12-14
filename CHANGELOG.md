@@ -2,6 +2,27 @@
 
 Version numbers: 0.1, 0.2, … (version plan: `instrukcja_koncowa.md`, chapter 6).
 
+## 4.1
+
+- **LTC timecode from an audio input** (issue #3). **Settings → Timecode (LTC)** selects a recording device (or the
+  system sound of an output) and its left or right channel; the status bar shows the timecode that arrives, or
+  "LTC: no signal".
+- **Recording timecode: LTC input** — a recording takes its start timecode from LTC instead of the computer clock. The
+  default stays the computer clock. The timecode then counts the frames of the file, so it runs on through a pause;
+  the `.json` sidecar keeps the LTC read at each resume (`ltcAtResume`).
+- Recording channels show where their timecode came from, in every view: **LTC**, **LTC?** (signal lost before REC)
+  or **LTC ✕** (no LTC, computer clock).
+- **LTC offset (frames)** on the Output tab, per channel, for pictures that arrive later than the LTC (NDI, SRT).
+- If no LTC has arrived, the recording starts anyway with the clock time; if the signal was lost, it counts on from the
+  last reading. Both cases are written to the event log.
+- The sidecar `timecode.start` is the timecode of the start of the recording; the MOV track begins with the first frame,
+  so it can read one frame later (as in 4.0).
+- LTC is not genlock: it labels frames and does not synchronize cameras. MKV, MPEG-TS and MP4 files carry no timecode
+  track; their timecode is in the `.json` sidecar.
+- Test: `tests\ltc_test.ps1`. Checked with a generated LTC signal through a virtual audio cable, where the start timecode
+  was within about one frame of the LTC recorded in the same file. **Not checked with a hardware LTC generator or with
+  NDI or SRT sources.**
+
 ## 4.0
 
 - **DeckLink cards with several inputs** (issue #1): every input can now be selected. All inputs got the same number

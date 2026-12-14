@@ -26,6 +26,7 @@ public:
     Inspector* inspector() const { return m_inspector; }
     void openEventLog() { showEventLog(); }
     void openSettings() { showSettings(); }
+    void startLtc();                        // otwiera wejscie LTC z ustawien (albo z --ltc)
     // Nagrania przerwane awaria (dziennik Recovery): pytanie o naprawe plikow; ask = false naprawia bez pytania.
     void offerRecovery(bool ask = true);
     void setView(int view);                 // 2, 3, 4 = siatka n x n; 0 = lista
@@ -72,6 +73,7 @@ private:
     bool confirmReplace();
     QWidget* m_sessionCell = nullptr;
     QLabel* m_autosave = nullptr;
+    QLabel* m_ltcLabel = nullptr;
     bool eventFilter(QObject* watched, QEvent* e) override;
     QWidget* m_diskCell = nullptr;
 

@@ -4,6 +4,11 @@
 #include <QWidget>
 
 class Channel;
+class QPainter;
+
+// Znacznik zrodla timecode na kanale nagrywajacym: fioletowy "LTC", bursztynowy "LTC?" (liczone bez sygnalu)
+// albo "LTC \u2715" (brak LTC, zegar komputera). Rysuje przy lewej (albo prawej) krawedzi (x, y); zwraca szerokosc, 0 = nic.
+int paintTimecodeMark(QPainter& p, const Channel* ch, int x, int y, int height, bool rightAligned = false);
 
 // Duzy przycisk panelu sterowania (.kb z mockupu) z rysowanym symbolem.
 class KeyButton : public QAbstractButton {

@@ -118,6 +118,22 @@ void PreviewPane::setChannel(Channel* ch, int number) {
     update();
 }
 
+int paintTimecodeMark(QPainter& p, const Channel* ch, int x, int y, int height, bool rightAligned) {
+    const Channel::TcMark mark = ch->timecodeMark();
+    if (mark == Channel::TcMark::None) return 0;
+    const QString text = mark == Channel::TcMark::Ltc ? QStringLiteral("LTC")
+                       : mark == Channel::TcMark::LtcLost ? QStringLiteral("LTC?") : QStringLiteral("LTC \u2715");
+    p.save();
+    p.setFont(Theme::font(height >= 24 ? 14 : 10, QFont::Bold, 0.3));
+    const int w = p.fontMetrics().horizontalAdvance(text) + (height >= 24 ? 18 : 8);
+    const QRect r(rightAligned ? x - w : x, y, w, height);
+    p.fillRect(r, mark == Channel::TcMark::Ltc ? QColor(0x7b, 0x46, 0xd1) : Theme::amber);
+    p.setPen(mark == Channel::TcMark::Ltc ? QColor(Qt::white) : QColor(0x1a, 0x10, 0x00));
+    p.drawText(r, Qt::AlignCenter, text);
+    p.restore();
+    return w;
+}
+
 void PreviewPane::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.fillRect(rect(), Qt::black);
@@ -132,6 +148,7 @@ void PreviewPane::paintEvent(QPaintEvent*) {
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         p.drawImage(rect(), img);   // klatka ma juz 16:9, tak jak ten widget
     }
+    paintTimecodeMark(p, m_ch, 8, 8, 17);
     // etykieta jak na kaflu
     const QString num = QStringLiteral("%1").arg(m_number, 2, 10, QLatin1Char('0'));
     const QFont fb = Theme::font(12, QFont::Bold), fn = Theme::font(12, QFont::DemiBold);

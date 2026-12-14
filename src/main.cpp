@@ -42,6 +42,7 @@
 #include "core/Recovery.h"
 #include "app/Splash.h"
 #include "media/Devices.h"
+#include "media/LtcReader.h"
 
 // Argumenty:
 //   --check-env           raport o elementach GStreamera (kod wyjscia 1, gdy brakuje obowiazkowych)
@@ -88,6 +89,10 @@
 //   --sched-live          z --live: wyjscie na zywo w trybie "jak w harmonogramie"
 //   --sched-report        co sekunde na stdout: czas, stan kanalu 1, czy jego wyjscie na zywo nadaje
 //   --decklink-selftest   sprawdzenie odczytu i wyboru wejsc DeckLink bez karty (kod wyjscia = liczba bledow)
+//   --ltc-selftest        dekoder LTC na sygnale z kodera libltc (kod wyjscia = liczba bledow)
+//   --tab-ltc             z --shot-settings: przewin do sekcji LTC
+//   --ltc-rec             z --ltc: nagrania biora timecode z LTC
+//   --ltc "nazwa"         wejscie LTC na te sesje (fragment nazwy urzadzenia nagrywajacego)
 //   --quit-after S        wyjscie po S sekundach (po zamknieciu plikow nagran)
 //   --disk-test folder [S] test predkosci zapisu (domyslnie 10 s), wynik na stdout
 // Paczka samodzielna: gdy obok EXE lezy katalog gstreamer-1.0\, GStreamer bierze wtyczki tylko stamtad
@@ -130,7 +135,7 @@ int main(int argc, char* argv[]) {
     // --shot-splash plik: zapisuje obraz ekranu powitalnego do pliku i konczy (sprawdzenie, ze zasob jest w programie).
     {
         bool plain = !app.property("automation").toBool() && !args.contains(QStringLiteral("--no-splash"));
-        for (const char* a : {"--demo", "--list", "--check-env", "--disk-test", "--sched-selftest", "--decklink-selftest", "--recover"})
+        for (const char* a : {"--demo", "--list", "--check-env", "--disk-test", "--sched-selftest", "--decklink-selftest", "--ltc-selftest", "--recover"})
             plain = plain && !args.contains(QLatin1String(a));
         const int shotAt = int(args.indexOf(QStringLiteral("--shot-splash")));
         const QImage image(QStringLiteral(":/splash.png"));
@@ -161,6 +166,14 @@ int main(int argc, char* argv[]) {
     if (args.contains(QStringLiteral("--sched-selftest"))) {
         int failed = 0;
         const QByteArray utf8 = Schedule::selfTest(&failed).toUtf8();
+        fwrite(utf8.constData(), 1, size_t(utf8.size()), stdout);
+        fflush(stdout);
+        return failed;
+    }
+
+    if (args.contains(QStringLiteral("--ltc-selftest"))) {
+        int failed = 0;
+        const QByteArray utf8 = LtcReader::selfTest(&failed).toUtf8();
         fwrite(utf8.constData(), 1, size_t(utf8.size()), stdout);
         fflush(stdout);
         return failed;

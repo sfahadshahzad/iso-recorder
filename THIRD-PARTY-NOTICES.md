@@ -23,13 +23,14 @@ In the program folder (also inside the ZIP):
 | Component | Version | Licence | Source code |
 |---|---|---|---|
 | **Qt** (Core, Gui, Widgets, Network, Svg and plugins) | 6.10.3 | [LGPL 3.0](licenses/LGPL-3.0.txt) | <https://download.qt.io/official_releases/qt/6.10/6.10.3/submodules/> |
-| **GStreamer** (core, libraries and plugins) | 1.28.8 | LGPL 2.0 / 2.1 or later; some plugins MPL 2.0, MIT or BSD | <https://gstreamer.freedesktop.org/src/> |
+| **GStreamer** (core, libraries and plugins) | 1.28.9 | LGPL 2.0 / 2.1 or later; some plugins MPL 2.0, MIT or BSD | <https://gstreamer.freedesktop.org/src/> |
 | **FFmpeg** libraries (avcodec, avformat, avfilter, avutil, swscale, swresample) | 7.1 | LGPL 2.1 or later; built without GPL and non-free parts | <https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz> |
 | **dav1d** | 1.4.1 | BSD 2-Clause | <https://code.videolan.org/videolan/dav1d> |
+| **libltc** (LTC decoder, `ltc-11.dll`) | 1.3.2 | LGPL 3.0 | <https://github.com/x42/libltc/releases/tag/v1.3.2> |
 | **GStreamer NDI plugin** (gst-plugins-rs) | 0.15.4 | MPL 2.0 | <https://gitlab.freedesktop.org/gstreamer/gst-plugins-rs> |
 
-GStreamer, FFmpeg and the libraries below come from the official GStreamer 1.28.8 build for Windows. The build recipes
-and patches used for it are in Cerbero: <https://gitlab.freedesktop.org/gstreamer/cerbero/-/tree/1.28.8>. FFmpeg is
+GStreamer, FFmpeg and the libraries below come from the official GStreamer 1.28.9 build for Windows. The build recipes
+and patches used for it are in Cerbero: <https://gitlab.freedesktop.org/gstreamer/cerbero/-/tree/1.28.9>. FFmpeg is
 built there with the Meson port: <https://gitlab.freedesktop.org/gstreamer/meson-ports/ffmpeg>.
 
 Qt includes third-party code of its own; see <https://doc.qt.io/qt-6/licenses-used-in-qt.html> and the SPDX files in

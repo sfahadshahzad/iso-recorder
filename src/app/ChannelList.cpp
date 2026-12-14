@@ -12,6 +12,7 @@
 #include "ChannelTile.h"
 #include "PreviewDialog.h"
 #include "Theme.h"
+#include "Widgets.h"
 #include "core/ChannelManager.h"
 #include "core/Lang.h"
 
@@ -366,6 +367,8 @@ void ChannelRow::paintEvent(QPaintEvent*) {
     p.drawEllipse(QRectF(c.state, height() / 2.0 - 4.5, 8, 8));
     p.setRenderHint(QPainter::Antialiasing, false);
     text(c.state + 14, c.time, stateText(m_ch), st == ChannelState::Preview && !m_ch->signalLost() ? Theme::t2 : Theme::t1, Theme::font(10, QFont::Bold, 0.3));
+    p.setFont(Theme::font(10, QFont::Bold, 0.3));
+    paintTimecodeMark(p, m_ch, c.state + 14 + p.fontMetrics().horizontalAdvance(stateText(m_ch)) + 5, (height() - 15) / 2, 15);
     if (m_ch->isRecording()) {
         const qint64 sec = m_ch->recordMs() / 1000;
         QString t = QStringLiteral("%1:%2:%3").arg(sec / 3600, 2, 10, QLatin1Char('0')).arg(sec / 60 % 60, 2, 10, QLatin1Char('0'))

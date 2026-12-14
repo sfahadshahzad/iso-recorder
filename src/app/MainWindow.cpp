@@ -41,6 +41,8 @@
 #include "DisksDialog.h"
 #include "Inspector.h"
 #include "SettingsDialog.h"
+#include "media/Devices.h"
+#include "media/LtcReader.h"
 #include "Theme.h"
 #include "Widgets.h"
 #include "core/ChannelManager.h"
@@ -129,6 +131,15 @@ MainWindow::MainWindow(ChannelManager* mgr, QWidget* parent) : QWidget(parent), 
     second->start(1000);
     auto* frame = new QTimer(this);   // timecode RTC z klatkami (25 kl./s)
     connect(frame, &QTimer::timeout, this, [this] {
+        LtcReader::Reading ltc;
+        const LtcReader::State state = LtcReader::instance().poll(&ltc);
+        m_ltcLabel->setVisible(state != LtcReader::State::Off);
+        if (state == LtcReader::State::Ok)
+            m_ltcLabel->setText(QStringLiteral("LTC %1  ·  %2 fps").arg(LtcReader::text(ltc)).arg(ltc.fps));
+        else if (state != LtcReader::State::Off)
+            m_ltcLabel->setText(state == LtcReader::State::Error ? T("LTC: cannot open the input") : T("LTC: no signal"));
+        const QString color = state == LtcReader::State::Ok ? QString() : QStringLiteral("color:#f2a516;");
+        if (m_ltcLabel->styleSheet() != color) m_ltcLabel->setStyleSheet(color);
         const QTime t = QTime::currentTime();
         m_rtc->setText(t.toString(QStringLiteral("HH:mm:ss")) + QStringLiteral(":%1").arg(t.msec() / 40, 2, 10, QLatin1Char('0')));
         // czas nagrania kanalu aktywnego, z klatkami
@@ -138,6 +149,7 @@ MainWindow::MainWindow(ChannelManager* mgr, QWidget* parent) : QWidget(parent), 
                                .arg(ms / 1000 % 60, 2, 10, QLatin1Char('0')).arg(ms % 1000 / 40, 2, 10, QLatin1Char('0')));
     });
     frame->start(40);
+    startLtc();
 
     setView(QSettings(ChannelManager::settingsOrg(), QStringLiteral("IsoRecorder")).value(QStringLiteral("view"), 4).toInt());
     loadShortcuts();
@@ -426,6 +438,8 @@ QWidget* MainWindow::buildStatus() {
     m_events->setCursor(Qt::PointingHandCursor);        // klik = pelny log zdarzen
     m_events->installEventFilter(this);
     h->addWidget(m_hint = new QLabel);
+    h->addWidget(m_ltcLabel = new QLabel);      // odczyt LTC; ukryty, gdy wejscie nie jest wybrane
+    m_ltcLabel->hide();
     // stany kanalow: REC / PAUSED / PREVIEW / WAITING (+ ERROR)
     h->addWidget(m_legend = new QLabel);
     m_legend->setTextFormat(Qt::RichText);
@@ -638,6 +652,25 @@ void MainWindow::offerRecovery(bool ask) {
     notice(text);
 }
 
+void MainWindow::startLtc() {
+    AppSettings::LtcInput in = AppSettings::ltcInput();
+    // --ltc "fragment nazwy": wejscie tylko na te sesje (testy, bez zapisu ustawien)
+    const QStringList args = QCoreApplication::arguments();
+    if (const int at = int(args.indexOf(QStringLiteral("--ltc"))); at >= 0 && at + 1 < args.size()) {
+        in = {};
+        in.record = args.contains(QStringLiteral("--ltc-rec"));
+        for (const Devices::Info& d : Devices::list().audioInputs)
+            if (d.name.contains(args.at(at + 1), Qt::CaseInsensitive)) { in.device = d.id; break; }
+    }
+    LtcReader::instance().start(in.device, in.loopback, in.channel);
+    LtcReader::instance().setRecordSource(in.record);
+    static bool stopOnQuit = false;      // zamkniecie wejscia przed zwinieciem GStreamera
+    if (!stopOnQuit) {
+        stopOnQuit = true;
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [] { LtcReader::instance().stop(); });
+    }
+}
+
 void MainWindow::showSettings() {
     SettingsDialog dlg(this, m_remote);
     if (qApp->property("shotSettings").isValid()) {      // zrzut okna do dokumentacji / testu
@@ -648,11 +681,15 @@ void MainWindow::showSettings() {
             if (auto* sa = dlg.findChild<QScrollArea*>(); sa && QApplication::arguments().contains(QStringLiteral("--tab-keys")))
                 if (auto* editor = dlg.findChild<ShortcutEditor*>())      // zrzut sekcji skrotow klawiszowych
                     sa->verticalScrollBar()->setValue(editor->mapTo(sa->widget(), QPoint(0, 0)).y() - 70);
+            if (auto* sa = dlg.findChild<QScrollArea*>(); sa && QApplication::arguments().contains(QStringLiteral("--tab-ltc")))
+                if (auto* ltc = dlg.findChild<QWidget*>(QStringLiteral("ltcInput")))      // zrzut sekcji LTC
+                    sa->verticalScrollBar()->setValue(ltc->mapTo(sa->widget(), QPoint(0, 0)).y() - 200);
             QTimer::singleShot(150, &dlg, [&dlg, path] { dlg.grab().save(path); dlg.reject(); });
         });
     }
     if (dlg.exec() == QDialog::Accepted) {
         loadShortcuts();
+        startLtc();
         emit settingsSaved();
     }
 }

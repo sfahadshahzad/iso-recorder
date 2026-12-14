@@ -12,9 +12,10 @@ namespace Timecode {
 inline bool dropFrame(int fps) { return fps == 29970 || fps == 59940; }
 
 // Timecode klatki numer `frame` nagrania, ktore zaczelo sie o `start`. Wynik zwalnia sie gst_video_time_code_free.
-inline GstVideoTimeCode* make(const QTime& start, int fps, qint64 frame) {
+// allowDrop = false: zrodlo (LTC) liczy bez drop-frame, wiec nagranie tez.
+inline GstVideoTimeCode* make(const QTime& start, int fps, qint64 frame, bool allowDrop = true) {
     const int nominal = FrameRate::nominal(fps);
-    const bool drop = dropFrame(fps);
+    const bool drop = allowDrop && dropFrame(fps);
     int ff = qBound(0, int(start.msec() * FrameRate::value(fps) / 1000.0), nominal - 1);
     // drop-frame nie ma numerow 0 i 1 (dla 60: 0-3) na poczatku minut niepodzielnych przez 10
     if (drop && start.second() == 0 && start.minute() % 10 != 0 && ff < nominal / 15) ff = nominal / 15;
@@ -37,8 +38,8 @@ inline QString text(const GstVideoTimeCode* tc) {
 // Numer klatki nagrania dla polozenia w nanosekundach.
 inline qint64 frameAt(qint64 ns, int fps) { return ns <= 0 ? 0 : qint64(double(ns) * FrameRate::value(fps) / 1e9 + 0.5); }
 
-inline QString at(const QTime& start, int fps, qint64 ns) {
-    GstVideoTimeCode* tc = make(start, fps, frameAt(ns, fps));
+inline QString at(const QTime& start, int fps, qint64 ns, bool allowDrop = true) {
+    GstVideoTimeCode* tc = make(start, fps, frameAt(ns, fps), allowDrop);
     const QString s = text(tc);
     gst_video_time_code_free(tc);
     return s;

@@ -38,6 +38,9 @@ private:
     QComboBox* m_videoRate;
     QComboBox* m_audioRate;
     QComboBox* m_monitor;
+    QComboBox* m_ltc;
+    QComboBox* m_ltcChannel;
+    QComboBox* m_tcSource;
     QLineEdit* m_folderTemplate;
     QComboBox* m_rename;
     QCheckBox* m_osc;

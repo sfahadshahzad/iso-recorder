@@ -12,6 +12,7 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QGridLayout>
@@ -19,6 +20,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSpinBox>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStandardItemModel>
@@ -337,6 +339,16 @@ QWidget* Inspector::buildOutputPage() {
     for (int min : {1, 5, 10, 15, 30, 60}) m_outSplit->addItem(T("every %1 min").arg(min), qlonglong(min * 60));
     for (int gbs : {1, 2, 4}) m_outSplit->addItem(T("every %1 GB").arg(gbs), qlonglong(-(qlonglong(gbs) << 30)));
     row(g, T("Auto-split"), m_outSplit);
+    m_outLtcOffset = new QSpinBox;
+    m_outLtcOffset->setRange(-250, 250);
+    const QString offsetHelp = T("Frames added to the timecode taken from LTC. Use a negative value when the picture arrives later than the LTC, for example over NDI or SRT.");
+    row(g, T("LTC offset (frames)"), m_outLtcOffset)->setToolTip(offsetHelp);
+    m_outLtcOffset->setToolTip(offsetHelp);
+    if (QCoreApplication::arguments().contains(QStringLiteral("--tab-ltc")))       // zrzut: przewin do tego pola
+        QTimer::singleShot(1500, this, [this] {
+            for (QWidget* w = m_outLtcOffset->parentWidget(); w; w = w->parentWidget())
+                if (auto* area = qobject_cast<QScrollArea*>(w)) { area->ensureWidgetVisible(m_outLtcOffset, 0, 60); break; }
+        });
 
     fv->addWidget(section(T("Video")));
     g = form(fv);
@@ -412,6 +424,7 @@ QWidget* Inspector::buildOutputPage() {
     for (QComboBox* c : {m_outCodec, m_outEncoder, m_outVideoRate, m_outAudioRate, m_outContainer, m_outSplit})
         connect(c, &QComboBox::activated, this, &Inspector::commitOutput);
     connect(m_outGrowing, &QCheckBox::clicked, this, &Inspector::commitOutput);
+    connect(m_outLtcOffset, &QSpinBox::editingFinished, this, &Inspector::commitOutput);
     connect(browse, &QPushButton::clicked, this, [this] {
         Channel* ch = m_mgr->active();
         if (!ch) return;
@@ -715,6 +728,7 @@ void Inspector::commitOutput() {
     out.audioKbps = m_outAudioRate->currentData().toInt();
     out.container = m_outContainer->currentData().toString();
     out.growing = m_outGrowing->isChecked();
+    out.ltcOffset = m_outLtcOffset->value();
     // kontener, ktory nie przyjmie kodeka, jest zamieniany na pasujacy (w kopii strumienia kodek ustala zrodlo)
     if (out.encoder != QLatin1String("copy")) out.container = EncoderFactory::containerFor(out.container, out.codec);
     const qlonglong split = m_outSplit->currentData().toLongLong();
@@ -992,6 +1006,7 @@ void Inspector::refresh() {
     m_outCodec->setEnabled(!ch->copyMode());
     enableContainersFor(m_outContainer, ch->copyMode() ? QString() : out.codec);
     m_outGrowing->setChecked(out.growing);
+    if (!m_outLtcOffset->hasFocus()) m_outLtcOffset->setValue(out.ltcOffset);      // nie nadpisuj w trakcie wpisywania
     updateGrowing(m_outGrowing, out.container);
     // kopia strumienia: tylko SRT / RTSP; bitrate i dzwiek ustala wtedy zrodlo
     const bool canCopy = ch->config().in.type == QLatin1String("srt") || ch->config().in.type == QLatin1String("rtsp");

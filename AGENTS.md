@@ -199,7 +199,7 @@ sesji (`m_autoNames`). Pierwszy człon to krótka nazwa typu (Screen / Window / 
 
 - Windows 10 LTSC, 6 rdzeni logicznych, tylko Intel Quick Sync (enkoder `qsvh264enc`), dwa monitory.
 - MSVC (VS Build Tools 18), CMake + Ninja, Qt 6.10.3 w `C:\Qt\6.10.3\msvc2022_64`.
-- GStreamer 1.28.8 MSVC x64 w `%LOCALAPPDATA%\Programs\gstreamer\1.0\msvc_x86_64` — **bez** zmiennej
+- GStreamer 1.28.9 MSVC x64 w `%LOCALAPPDATA%\Programs\gstreamer\1.0\msvc_x86_64` — **bez** zmiennej
   `GSTREAMER_1_0_ROOT_MSVC_X86_64`; skrypty szukają tej ścieżki same.
 - NDI 6 Tools i OBS są zainstalowane; `ffmpeg` / `ffprobe` w `D:\VideoTools\ffmpeg`.
 - Program startuje zmaksymalizowany; uruchomienia z argumentami testowymi mają stałe okno 1600×900 (zrzuty).
@@ -264,6 +264,7 @@ sesji (`m_autoNames`). Pierwszy człon to krótka nazwa typu (Screen / Window / 
 | `tests\growing_test.ps1` | growing file: MP4 / MOV czytelne i rosnące w trakcie zapisu, split, pauza, zapis podwójny, awaria |
 | `tests\recovery_test.ps1` | odzyskiwanie po zabiciu programu w trakcie nagrania: MKV / TS / MP4 |
 | `tests\dir2_test.ps1` | druga lokalizacja: zapis podwójny, awaria drugiego folderu, folder zapasowy |
+| `tests\ltc_test.ps1` | timecode z LTC: samokontrola; z VB-CABLE nagrania z LTC, pauza, przesunięcie, brak sygnału |
 | `tests\decklink_test.ps1` | wejścia DeckLink bez karty: odczyt właściwości, wybór wejścia, zapis listy |
 | `tests\codec_test.ps1` | kodeki H.264 / H.265 / AV1 / ProRes w MKV / TS / MP4 / MOV, split i pauza, ProRes 1080p |
 | `tests\copy_test.ps1` | zapis bez ponownego kodowania SRT / RTSP: plik zgodny ze strumieniem, split, pauza, zanik |
@@ -301,3 +302,12 @@ scripts/                build.ps1, run.ps1, package.ps1
 - Skalowanie idzie przez `media/Scaler` (GPU z zapasem na CPU). Dla NV12 zysk jest żaden, dla I420 / BGRx duży.
 - `mp4mux` nie zapisuje ścieżki timecode (`qtmux` zapisuje). Markery i timecode są zawsze w `.json`.
 - Test z nadajnikiem `ffmpeg` i `--size`: restart kanału wymaga ponownego uruchomienia nadajnika (jedno połączenie).
+
+## LTC (4.1)
+
+- `src/media/LtcReader.*`: jeden czytnik LTC (wasapi2src -> libltc) na zegarze systemowym; pasek stanu pokazuje odczyt. Settings -> "Recording timecode": zegar albo LTC (`--ltc-rec`); start liczy `LtcReader::startTime`.
+- `--ltc-selftest`, `--ltc "nazwa wejscia"`, `--shot-settings plik --tab-ltc`.
+- Pułapka: `ltc_encoder_*` z libltc w GStreamerze MSVC zapisuje slowo synchronizacji z zamienionymi bajtami; dekoder dziala poprawnie.
+- Etap 3: `output.ltcOffset` na kanal (zakladka Output), `pauses[].ltcAtResume`. `timecode.start` to polozenie 0 nagrania (MOV moze zaczynac sie klatke pozniej) - nie zmieniac na pierwsza klatke: psuje markery i wspolny timecode grupy (`markers_test`).
+- Test: `tests\ltc_test.ps1`. Niesprawdzone: sprzetowy generator, NDI, SRT, stream copy.
+- Do zrobienia przed publikacja 4.1: splash `res/splash.png` nadal ma napis 4.0.

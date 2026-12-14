@@ -8,6 +8,7 @@
 #include "Lang.h"
 #include "media/Devices.h"
 #include "media/EncoderFactory.h"
+#include "media/LtcReader.h"
 #include "media/Scaler.h"
 #include "util/FrameRate.h"
 #include "util/Timecode.h"
@@ -1459,6 +1460,7 @@ bool Channel::startRecording(const QString& session, int index) {
         m_pause.reqRt = m_pause.startRt = m_pause.resumeRt = m_pause.total = 0;
         m_pause.audioDiscont = false;
         m_pause.pauses.clear();
+        m_pause.resumeLtc.clear();
     }
     m_pausedMs = 0;
 
@@ -1518,11 +1520,30 @@ void Channel::beginRecordingAt(quint64 clockNs) {
         // Wszystkie kanaly grupy dostaja te sama godzine dla tej samej chwili startu.
         static quint64 clock = 0;
         static QTime time;
+        static LtcReader::Reading ltc;
+        static bool wantLtc = false, fromLtc = false, stale = false;
         if (clock != m_recStartClock) {
             clock = m_recStartClock;
             time = QTime::currentTime().addMSecs((qint64(m_recStartClock) - qint64(clockNow())) / 1000000);
+            fromLtc = false;
+            wantLtc = LtcReader::instance().recordSource();
+            if (LtcReader& reader = LtcReader::instance(); wantLtc) {
+                fromLtc = reader.lastReading(&ltc, &stale);
+                const QString warning = !fromLtc ? T("No LTC has been received — the recording takes its timecode from the computer clock")
+                                        : stale  ? T("LTC signal lost — the recording timecode continues from the last reading")
+                                                 : QString();
+                if (!warning.isEmpty()) emit notice(warning);      // raz na grupe; trafia tez do logu zdarzen
+            }
         }
-        m_tcStart = time;
+        const int fps = m_tcFps.load() > 0 ? m_tcFps.load() : ltc.fps;      // kopia strumienia: klatkaz jeszcze nieznany
+        // poprawka kanalu = ta sama chwila przesunieta o N klatek
+        const qint64 offsetNs = fromLtc ? std::llround(m_cfg.out.ltcOffset * 1e9 / FrameRate::value(fps)) : 0;
+        m_tcStart = fromLtc ? LtcReader::startTime(ltc, quint64(qint64(m_recStartClock) + offsetNs), fps) : time;
+        m_tcDrop = !fromLtc || ltc.drop || ltc.fps != 30;
+        m_tcWantLtc = wantLtc;
+        m_tcFromLtc = fromLtc;
+        m_tcLtcStale = fromLtc && stale;
+        m_tcLtcFps = fromLtc ? ltc.fps : 0;
     }
     m_recBase = toRunning(m_recStartClock);
     m_recClock.start();
@@ -1753,10 +1774,16 @@ void Channel::split() {
     if (mux) gst_object_unref(mux);
 }
 
+Channel::TcMark Channel::timecodeMark() const {
+    if (!isRecording() || !m_recStartClock || !m_tcWantLtc || m_tcFps.load() <= 0) return TcMark::None;
+    if (!m_tcFromLtc) return TcMark::LtcMissing;
+    return m_tcLtcStale ? TcMark::LtcLost : TcMark::Ltc;
+}
+
 QString Channel::timecodeAt(qint64 ns) const {
     const int fps = m_tcFps.load();
     if (fps <= 0 || !m_tcStart.isValid() || !m_recStartClock) return {};
-    return Timecode::at(m_tcStart.addMSecs(m_tcShiftNs.load() / 1000000), fps, ns);
+    return Timecode::at(m_tcStart.addMSecs(m_tcShiftNs.load() / 1000000), fps, ns, m_tcDrop);
 }
 
 bool Channel::addMarker(const QString& name, quint64 clockNs) {
@@ -1783,8 +1810,8 @@ void Channel::writeMarkerFiles() const {
     const QTime start = m_tcStart.addMSecs(m_tcShiftNs.load() / 1000000);
     const qint64 duration = m_parts.isEmpty() ? m_markers.last().ns : m_parts.last().endNs;
     const std::pair<QString, QString> files[] = {
-        {QStringLiteral(".markers.edl"), Markers::resolveEdl(title, m_markers, start, fps)},
-        {QStringLiteral(".premiere.xml"), Markers::premiereXml(title, m_markers, start, fps, duration, m_cfg.width, m_cfg.height)}};
+        {QStringLiteral(".markers.edl"), Markers::resolveEdl(title, m_markers, start, fps, m_tcDrop)},
+        {QStringLiteral(".premiere.xml"), Markers::premiereXml(title, m_markers, start, fps, duration, m_cfg.width, m_cfg.height, m_tcDrop)}};
     QStringList dirs{sidecar.absolutePath()};
     if (m_mirrorOn.load() && !m_mirrorFailed.load()) dirs << m_recBaseDir2;
     for (const QString& dir : dirs)
@@ -1812,8 +1839,12 @@ void Channel::writeSidecar(bool clean, const QString& reason) const {
     QJsonArray pauses;
     {
         std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(m_pause.mutex));
-        for (const auto& [at, len] : m_pause.pauses)
-            pauses.append(QJsonObject{{QStringLiteral("atMs"), double(at) / 1e6}, {QStringLiteral("durationMs"), double(len) / 1e6}});
+        for (size_t i = 0; i < m_pause.pauses.size(); ++i) {
+            const auto& [at, len] = m_pause.pauses[i];
+            QJsonObject o{{QStringLiteral("atMs"), double(at) / 1e6}, {QStringLiteral("durationMs"), double(len) / 1e6}};
+            if (i < m_pause.resumeLtc.size() && !m_pause.resumeLtc[i].isEmpty()) o.insert(QStringLiteral("ltcAtResume"), m_pause.resumeLtc[i]);
+            pauses.append(o);
+        }
     }
     QJsonArray markers;
     for (const Marker& m : m_markers)
@@ -1847,7 +1878,11 @@ void Channel::writeSidecar(bool clean, const QString& reason) const {
         {QStringLiteral("stopReason"), reason},
         {QStringLiteral("pauses"), pauses},
         {QStringLiteral("timecode"), QJsonObject{{QStringLiteral("start"), timecodeAt(0)},
-                                                 {QStringLiteral("dropFrame"), Timecode::dropFrame(m_tcFps.load())}}},
+                                                 {QStringLiteral("dropFrame"), m_tcDrop && Timecode::dropFrame(m_tcFps.load())},
+                                                 {QStringLiteral("source"), m_tcFromLtc ? QStringLiteral("ltc") : QStringLiteral("clock")},
+                                                 {QStringLiteral("ltcFps"), m_tcLtcFps},
+                                                 {QStringLiteral("ltcOffsetFrames"), m_tcFromLtc ? m_cfg.out.ltcOffset : 0},
+                                                 {QStringLiteral("ltcSignalLost"), m_tcLtcStale}}},
         {QStringLiteral("markers"), markers},
         {QStringLiteral("signalLosses"), m_recLosses},
         {QStringLiteral("secondFolder"), m_mirrorOn.load() ? QDir::toNativeSeparators(m_recBaseDir2) : QString()},
@@ -2126,6 +2161,19 @@ GstPadProbeReturn Channel::recBuffer(GstPadProbeInfo* info, bool video) {
                 if (rt < p.reqRt || (copy && delta)) return GST_PAD_PROBE_DROP;
                 // pierwsza klatka po wznowieniu trafia dokladnie w miejsce pierwszej odrzuconej
                 p.pauses.emplace_back(p.startRt - base - p.total, rt - p.startRt);
+                {
+                    // timecode pliku liczy dalej bez przerwy; aktualny LTC zostaje w opisie nagrania
+                    QString tc;
+                    LtcReader::Reading r;
+                    bool stale = false;
+                    if (m_tcFromLtc && m_pipeline && LtcReader::instance().lastReading(&r, &stale) && !stale) {
+                        const int fps = m_tcFps.load() > 0 ? m_tcFps.load() : r.fps;
+                        const qint64 clock = qint64(gst_element_get_base_time(m_pipeline)) + qint64(rtc)
+                                             + std::llround(m_cfg.out.ltcOffset * 1e9 / FrameRate::value(fps));
+                        tc = Timecode::at(LtcReader::startTime(r, quint64(clock), fps), fps, 0, r.drop || r.fps != 30);
+                    }
+                    p.resumeLtc.push_back(tc);
+                }
                 p.total += rt - p.startRt;
                 p.resumeRt = rt;
                 p.audioDiscont = true;
@@ -2170,7 +2218,7 @@ GstPadProbeReturn Channel::recBuffer(GstPadProbeInfo* info, bool video) {
         if (const int tcFps = m_tcFps.load(); tcFps > 0) {
             while (GstVideoTimeCodeMeta* old = gst_buffer_get_video_time_code_meta(buf)) gst_buffer_remove_meta(buf, GST_META_CAST(old));
             GstVideoTimeCode* tc = Timecode::make(m_tcStart.addMSecs(m_tcShiftNs.load() / 1000000), tcFps,
-                                                  Timecode::frameAt(rt - base - total, tcFps));
+                                                  Timecode::frameAt(rt - base - total, tcFps), m_tcDrop);
             gst_buffer_add_video_time_code_meta(buf, tc);
             gst_video_time_code_free(tc);
         }

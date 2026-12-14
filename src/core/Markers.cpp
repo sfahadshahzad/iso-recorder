@@ -4,13 +4,13 @@
 
 #include "util/Timecode.h"
 
-QString Markers::resolveEdl(const QString& title, const QList<Marker>& markers, const QTime& start, int fps) {
+QString Markers::resolveEdl(const QString& title, const QList<Marker>& markers, const QTime& start, int fps, bool allowDrop) {
     QString out = QStringLiteral("TITLE: %1\r\nFCM: %2\r\n\r\n")
-                      .arg(title, Timecode::dropFrame(fps) ? QStringLiteral("DROP FRAME") : QStringLiteral("NON-DROP FRAME"));
+                      .arg(title, allowDrop && Timecode::dropFrame(fps) ? QStringLiteral("DROP FRAME") : QStringLiteral("NON-DROP FRAME"));
     const qint64 frameNs = qint64(1e9 / FrameRate::value(fps));
     int n = 0;
     for (const Marker& m : markers) {
-        const QString in = Timecode::at(start, fps, m.ns), next = Timecode::at(start, fps, m.ns + frameNs);
+        const QString in = Timecode::at(start, fps, m.ns, allowDrop), next = Timecode::at(start, fps, m.ns + frameNs, allowDrop);
         QString name = m.name;
         name.replace(QLatin1Char('|'), QLatin1Char('/')).replace(QLatin1Char('\n'), QLatin1Char(' ')).replace(QLatin1Char('\r'), QLatin1Char(' '));
         out += QStringLiteral("%1  001      V     C        %2 %3 %2 %3  \r\n |C:ResolveColorBlue |M:%4 |D:1\r\n\r\n")
@@ -21,11 +21,11 @@ QString Markers::resolveEdl(const QString& title, const QList<Marker>& markers, 
 }
 
 QString Markers::premiereXml(const QString& title, const QList<Marker>& markers, const QTime& start, int fps, qint64 durationNs,
-                             int width, int height) {
+                             int width, int height, bool allowDrop) {
     const QString rate = QStringLiteral("<rate><timebase>%1</timebase><ntsc>%2</ntsc></rate>")
                              .arg(FrameRate::nominal(fps))
                              .arg(FrameRate::fractional(fps) ? QStringLiteral("TRUE") : QStringLiteral("FALSE"));
-    GstVideoTimeCode* tc = Timecode::make(start, fps, 0);
+    GstVideoTimeCode* tc = Timecode::make(start, fps, 0, allowDrop);
     const QString startText = Timecode::text(tc);
     const qint64 startFrame = qint64(gst_video_time_code_frames_since_daily_jam(tc));
     gst_video_time_code_free(tc);
@@ -36,7 +36,7 @@ QString Markers::premiereXml(const QString& title, const QList<Marker>& markers,
                       .arg(Timecode::frameAt(durationNs, fps))
                       .arg(rate, startText)
                       .arg(startFrame)
-                      .arg(Timecode::dropFrame(fps) ? QStringLiteral("DF") : QStringLiteral("NDF"));
+                      .arg(allowDrop && Timecode::dropFrame(fps) ? QStringLiteral("DF") : QStringLiteral("NDF"));
     out += QStringLiteral("<media><video><format><samplecharacteristics>%1<width>%2</width><height>%3</height>"
                           "</samplecharacteristics></format><track/></video></media>\n")
                .arg(rate).arg(width).arg(height);

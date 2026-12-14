@@ -38,6 +38,8 @@ struct OutputConfig {
     // Growing file: MP4 / MOV zapisywane we fragmentach z indeksem na poczatku - plik da sie otworzyc w montazu w trakcie
     // nagrywania i po awarii programu. Dla MKV i MPEG-TS bez znaczenia (sa czytelne od poczatku).
     bool growing = false;
+    // Poprawka timecode z LTC w klatkach kanalu, dodawana przy starcie; ujemna, gdy obraz dociera pozniej niz LTC (NDI, SRT).
+    int ltcOffset = 0;
     int splitSeconds = 0;           // auto-split co N sekund (0 = wylaczony)
     qint64 splitBytes = 0;          // auto-split co N bajtow (0 = wylaczony)
     bool operator==(const OutputConfig&) const = default;
@@ -192,6 +194,10 @@ public:
     bool monitorOn() const { return m_monitorPipe != nullptr; }
     static constexpr int ClockDigital = 100, ClockAnalog = 101;
     int recordPart() const { return int(m_parts.size()); }
+    // Skad nagranie w toku ma timecode, gdy wybrane jest LTC: Ltc = z sygnalu, LtcLost = liczony od ostatniego
+    // odczytu (sygnal zanikl przed REC), LtcMissing = LTC nie przyszlo, zegar komputera. None = nie dotyczy.
+    enum class TcMark { None, Ltc, LtcLost, LtcMissing };
+    TcMark timecodeMark() const;
     qint64 recordMs() const;         // czas nagranego materialu (bez pauz)
     QString recordFile() const { return m_recFile; }
     qint64 recordBytes() const { return m_recBytes; }
@@ -267,6 +273,9 @@ private:
     QString timecodeAt(qint64 ns) const;    // timecode polozenia na osi nagrania; pusty, gdy klatkaz nieznany
     QList<Marker> m_markers;                // watek GUI
     QTime m_tcStart;                        // godzina pierwszej klatki; ustawiana przed m_recBase
+    bool m_tcDrop = true;                   // false = zrodlo LTC bez drop-frame; ustawiane razem z m_tcStart
+    bool m_tcWantLtc = false, m_tcFromLtc = false, m_tcLtcStale = false;
+    int m_tcLtcFps = 0;
     std::atomic<int> m_tcFps{0};            // klatkaz timecode (kod FrameRate); 0 = bez timecode (kopia o nieznanym klatkazu)
     std::atomic<qint64> m_tcShiftNs{0};     // kopia strumienia: plik zaczyna sie od klatki kluczowej po chwili startu
 
@@ -356,6 +365,7 @@ private:
         gint64 total = 0;          // suma pauz - odejmowana od znacznikow obrazu i dzwieku
         bool audioDiscont = false;
         std::vector<std::pair<gint64, gint64>> pauses;   // (polozenie w pliku, dlugosc) w ns
+        std::vector<QString> resumeLtc;                  // LTC w chwili wznowienia (rownolegle do pauses; puste = brak)
     } m_pause;
     qint64 m_pausedMs = 0;          // watek GUI: suma zakonczonych pauz (do licznika czasu)
     QElapsedTimer m_pauseClock;

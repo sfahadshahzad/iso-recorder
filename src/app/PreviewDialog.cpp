@@ -94,6 +94,7 @@ protected:
             p.setRenderHint(QPainter::Antialiasing, false);
             p.setPen(Qt::white);
             p.drawText(rr.adjusted(30, 0, -10, 0), Qt::AlignVCenter | Qt::AlignLeft, t);
+            paintTimecodeMark(p, m_ch, rr.left() - 8, rr.top(), rr.height(), true);
         }
         // nazwa kanalu (dol, srodek)
         const QString num = QStringLiteral("%1").arg(m_number, 2, 10, QLatin1Char('0'));

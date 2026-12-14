@@ -496,6 +496,7 @@ QJsonObject channelToJson(const Channel* ch) {
                                                    {QStringLiteral("minFreeMb"), o.spareMinMb}}},
             {QStringLiteral("container"), o.container},
             {QStringLiteral("growing"), o.growing},
+            {QStringLiteral("ltcOffset"), o.ltcOffset},
             {QStringLiteral("video"), QJsonObject{{QStringLiteral("codec"), o.codec}, {QStringLiteral("encoder"), o.encoder},
                                                   {QStringLiteral("bitrateKbps"), o.videoKbps}}},
             {QStringLiteral("audio"), QJsonObject{{QStringLiteral("codec"), QStringLiteral("aac")}, {QStringLiteral("bitrateKbps"), o.audioKbps}}},
@@ -554,6 +555,7 @@ ChannelConfig channelFromJson(const QJsonObject& j, int number) {
     const QString cont = out.value(QStringLiteral("container")).toString();
     c.out.container = cont == QLatin1String("ts") || cont == QLatin1String("mp4") || cont == QLatin1String("mov") ? cont : QStringLiteral("mkv");
     c.out.growing = out.value(QStringLiteral("growing")).toBool(false);
+    c.out.ltcOffset = qBound(-250, out.value(QStringLiteral("ltcOffset")).toInt(0), 250);
     const QJsonObject v = out.value(QStringLiteral("video")).toObject();
     c.out.encoder = v.value(QStringLiteral("encoder")).toString(d.out.encoder);
     const QString codec = v.value(QStringLiteral("codec")).toString();

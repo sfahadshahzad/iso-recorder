@@ -149,7 +149,7 @@ tab → list view.* Open a still below to look at it in full size.
 - **Splitting** on a key frame: by hand, every N minutes, every N GB, or into a new folder.
 - **Group transport**: REC, PAUSE, STOP and SPLIT for any selection of channels at the same instant; all channels run
   on one clock, so the files share a common zero point.
-- **Timecode** from the computer clock: a timecode track in MOV (drop-frame for 29.97 / 59.94); for every format it is also listed in the
+- **Timecode** from the computer clock or from **LTC** on an audio input, with a per-channel offset: a timecode track in MOV (drop-frame for 29.97 / 59.94); for every format it is also listed in the
   sidecar file.
 - **Markers** while recording — the **ADD MARKER** button of the selected channels, the `M` key, OSC, MIDI or Companion — saved in the sidecar file and
   exported for DaVinci Resolve (EDL) and Premiere Pro (XML).
@@ -280,6 +280,7 @@ real program against real senders rather than mocks:
 | Network ingest | SRT, RTSP, NDI and WebRTC senders stopped and restarted mid-recording; all three signal-loss policies |
 | Stream copy | file compared with the incoming stream: codec, bitrate, key-frame starts, continuous time stamps |
 | Codecs and containers | every allowed codec × container pair, plus ProRes 1080p in real time |
+| Timecode | LTC decoding and conversion; recordings from an LTC signal through a virtual audio cable |
 | Scheduler | start on the planned second, split, late start, live output inside the window; daylight-saving maths |
 | Redundancy | two-folder recording, failure of the second folder, switch to the spare volume |
 | Crash recovery | the program is killed mid-recording, then the files are repaired and verified |
@@ -302,7 +303,7 @@ The Windows packages contain unmodified libraries as separate DLL files, which y
 | Component | Licence |
 |---|---|
 | [Qt](https://www.qt.io/) 6.10.3 | LGPL 3.0 |
-| [GStreamer](https://gstreamer.freedesktop.org/) 1.28.8 and its plugins | LGPL 2.0 / 2.1 or later (some plugins MPL 2.0, MIT or BSD) |
+| [GStreamer](https://gstreamer.freedesktop.org/) 1.28.9 and its plugins | LGPL 2.0 / 2.1 or later (some plugins MPL 2.0, MIT or BSD) |
 | [FFmpeg](https://ffmpeg.org/) 7.1 libraries | LGPL 2.1 or later, built without GPL and non-free parts |
 | [dav1d](https://code.videolan.org/videolan/dav1d) | BSD 2-Clause |
 

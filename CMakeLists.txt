@@ -1,6 +1,6 @@
 ﻿cmake_minimum_required(VERSION 3.24)
-project(IsoRecorder VERSION 4.0.0 LANGUAGES CXX)
-set(APP_VERSION_SHORT "4.0")
+project(IsoRecorder VERSION 4.1.0 LANGUAGES CXX)
+set(APP_VERSION_SHORT "4.1")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,11 +25,13 @@ target_include_directories(IsoRecorder PRIVATE
     src
     "${GST_ROOT}/include/gstreamer-1.0"
     "${GST_ROOT}/include/glib-2.0"
+    "${GST_ROOT}/include"      # ltc.h (libltc z pakietu GStreamera)
     "${GST_ROOT}/lib/glib-2.0/include")
 target_link_directories(IsoRecorder PRIVATE "${GST_ROOT}/lib")
 target_link_libraries(IsoRecorder PRIVATE
     Qt6::Widgets Qt6::Network
     gstreamer-1.0 gstbase-1.0 gstapp-1.0 gstvideo-1.0 gstaudio-1.0
+    ltc
     gobject-2.0 glib-2.0
     dwmapi user32 winmm)
 target_compile_definitions(IsoRecorder PRIVATE

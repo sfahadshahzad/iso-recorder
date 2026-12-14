@@ -10,6 +10,7 @@ struct InputConfig;
 class MeterPane;
 class PreviewPane;
 class QCheckBox;
+class QSpinBox;
 class QComboBox;
 class QDateEdit;
 class QListWidget;
@@ -93,6 +94,7 @@ private:
     QComboBox* m_outEncoder;
     QComboBox* m_outCodec;
     QCheckBox* m_outGrowing;
+    QSpinBox* m_outLtcOffset;
     QComboBox* m_outVideoRate;
     QComboBox* m_outAudioRate;
     QComboBox* m_outContainer;
