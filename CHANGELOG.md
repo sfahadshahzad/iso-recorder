@@ -2,6 +2,15 @@
 
 Version numbers: 0.1, 0.2, … (version plan: `instrukcja_koncowa.md`, chapter 6).
 
+## 4.2
+
+- **New-version notice that stays out of the way**: a blue dot on the ☰ menu button. The menu then starts with
+  *Version … is available* (opens the release page in the browser) and *Skip this version*; **About** shows it too. No
+  pop-ups, and nothing is downloaded or installed.
+- The program asks GitHub in the background at most once a day, never while recording or within five minutes of a scheduled start.
+  Without internet it stays silent. **Settings → New versions**: stable versions (default), also test versions, or off.
+- Test: `tests\update_test.ps1`.
+
 ## 4.1
 
 - **LTC timecode from an audio input** (issue #3). **Settings → Timecode (LTC)** selects a recording device (or the

@@ -43,6 +43,7 @@ private:
     QComboBox* m_tcSource;
     QLineEdit* m_folderTemplate;
     QComboBox* m_rename;
+    QComboBox* m_updates;
     QCheckBox* m_osc;
     QSpinBox* m_oscPort;
     QCheckBox* m_reply;

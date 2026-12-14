@@ -264,6 +264,7 @@ sesji (`m_autoNames`). Pierwszy człon to krótka nazwa typu (Screen / Window / 
 | `tests\growing_test.ps1` | growing file: MP4 / MOV czytelne i rosnące w trakcie zapisu, split, pauza, zapis podwójny, awaria |
 | `tests\recovery_test.ps1` | odzyskiwanie po zabiciu programu w trakcie nagrania: MKV / TS / MP4 |
 | `tests\dir2_test.ps1` | druga lokalizacja: zapis podwójny, awaria drugiego folderu, folder zapasowy |
+| `tests\update_test.ps1` | informacja o nowej wersji: lista wydań z pliku, tryby, brak sieci |
 | `tests\ltc_test.ps1` | timecode z LTC: samokontrola; z VB-CABLE nagrania z LTC, pauza, przesunięcie, brak sygnału |
 | `tests\decklink_test.ps1` | wejścia DeckLink bez karty: odczyt właściwości, wybór wejścia, zapis listy |
 | `tests\codec_test.ps1` | kodeki H.264 / H.265 / AV1 / ProRes w MKV / TS / MP4 / MOV, split i pauza, ProRes 1080p |
@@ -311,3 +312,10 @@ scripts/                build.ps1, run.ps1, package.ps1
 - Etap 3: `output.ltcOffset` na kanal (zakladka Output), `pauses[].ltcAtResume`. `timecode.start` to polozenie 0 nagrania (MOV moze zaczynac sie klatke pozniej) - nie zmieniac na pierwsza klatke: psuje markery i wspolny timecode grupy (`markers_test`).
 - Test: `tests\ltc_test.ps1`. Niesprawdzone: sprzetowy generator, NDI, SRT, stream copy.
 - Splash 4.1: `ISO_Recorder_4.1_splash.png` (= `res/splash.png`).
+
+## Nowe wersje (4.2)
+
+- `src/core/UpdateChecker.*`: kropka na przycisku menu (`MenuButton` w `MainWindow.cpp`), dwie pozycje w menu, wiersz w About.
+  Bez popupow (decyzja wlasciciela 2026-12-14). Tagi wydan musza miec postac `vX.Y`.
+- Domyslnie zglaszane sa tylko wydania stabilne: pre-release na GitHubie nie zapali kropki.
+- Argumenty: `--update-selftest`, `--update-feed adres`, `--shot-menu plik`, `--shot-about plik`, `--shot-settings plik --tab-updates`.

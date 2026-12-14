@@ -260,6 +260,11 @@ network only.
   recent lists are in the ☰ menu, the last one can be opened at startup, and an autosave is offered after a crash.
 - Click the session name in the header to rename the session; it is used in file names.
 - Interface languages: English, Polish, German, Spanish, Italian, French (☰ → Language).
+- **New versions**: a blue dot on the ☰ button means that a newer version is available. The first menu item opens its
+  release page in the browser, *Skip this version* removes the dot until the next release. Nothing is downloaded or
+  installed by itself. The program asks GitHub (`api.github.com`) at most once a day, never while recording, and sends no
+  data about you or your recordings; as with any web request, GitHub sees the IP address of the computer. Choose
+  stable versions, also test versions, or **Off** in **Settings → New versions**.
 - **Event log** with export, daily log files on disk, and **Diagnostics** listing the available components.
 
 ## Fault tolerance and crash recovery

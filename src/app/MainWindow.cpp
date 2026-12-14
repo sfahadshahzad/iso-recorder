@@ -4,6 +4,7 @@
 #include <QButtonGroup>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QPainter>
 #include <QDialog>
 #include <QUrl>
 #include <QDir>
@@ -53,6 +54,7 @@
 #include "core/EnvCheck.h"
 #include "core/EventLog.h"
 #include "core/Lang.h"
+#include "core/UpdateChecker.h"
 
 namespace {
 QLabel* label(const QString& text, const char* objectName) {
@@ -159,6 +161,29 @@ MainWindow::MainWindow(ChannelManager* mgr, QWidget* parent) : QWidget(parent), 
     tickSecond();
 }
 
+namespace {
+// Przycisk menu z niebieska kropka w rogu, gdy jest nowa wersja programu. Nic sie nie otwiera i nie miga.
+class MenuButton : public QPushButton {
+public:
+    using QPushButton::QPushButton;
+    void setDot(bool on) { if (m_dot != on) { m_dot = on; update(); } }
+
+protected:
+    void paintEvent(QPaintEvent* e) override {
+        QPushButton::paintEvent(e);
+        if (!m_dot) return;
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0x4a, 0x9e, 0xff));
+        p.drawEllipse(QRectF(width() - 12, 4, 8, 8));
+    }
+
+private:
+    bool m_dot = false;
+};
+}  // namespace
+
 QWidget* MainWindow::buildHeader() {
     auto* header = new QWidget;
     header->setObjectName(QStringLiteral("header"));
@@ -246,10 +271,27 @@ QWidget* MainWindow::buildHeader() {
 
     auto* hv = new QHBoxLayout;
     hv->setSpacing(0);
-    auto* menuBtn = new QPushButton(QStringLiteral("☰"));
+    auto* menuBtn = new MenuButton(QStringLiteral("☰"));
     menuBtn->setObjectName(QStringLiteral("vb"));
     menuBtn->setFocusPolicy(Qt::NoFocus);
     auto* menu = new QMenu(menuBtn);
+    menu->setObjectName(QStringLiteral("mainMenu"));
+    if (UpdateChecker* updates = UpdateChecker::instance()) {
+        // nowa wersja: kropka na przycisku i dwie pozycje na gorze menu; bez nowej wersji nie ma po nich sladu
+        QAction* open = menu->addAction(QString(), updates, [updates] { updates->openPage(); });
+        QAction* skip = menu->addAction(T("Skip this version"), updates, [updates] { updates->skip(); });
+        QAction* line = menu->addSeparator();
+        auto refresh = [menuBtn, updates, open, skip, line] {
+            const bool on = updates->notify();
+            const QString text = T("Version %1 is available").arg(updates->available());
+            open->setText(text + QStringLiteral("…"));
+            for (QAction* a : {open, skip, line}) a->setVisible(on);
+            menuBtn->setDot(on);
+            menuBtn->setToolTip(on ? text : QString());
+        };
+        refresh();
+        connect(updates, &UpdateChecker::changed, menuBtn, refresh);
+    }
     menu->addAction(T("New list"), this, &MainWindow::newList);
     menu->addAction(T("Load list…"), this, [this] { loadList(); });
     menu->addAction(T("Save list"), this, [this] { saveList(false); });
@@ -279,13 +321,17 @@ QWidget* MainWindow::buildHeader() {
     menu->addAction(T("Settings…"), this, &MainWindow::showSettings);
     menu->addAction(T("Event log…"), this, &MainWindow::showEventLog);
     menu->addAction(T("Diagnostics…"), this, &MainWindow::showDiagnostics);
-    menu->addAction(T("About"), this, [this] {
+    QAction* about = menu->addAction(T("About"), this, [this] {
+        // tu widac takze wersje pominieta w menu
+        const QString update = UpdateChecker::instance() ? UpdateChecker::instance()->available() : QString();
         QMessageBox::about(this, QStringLiteral("ISO Recorder"),
                            QStringLiteral("ISO Recorder %1\n%2\n\n%3: Studio Krause + Claude Fable 5.2\n\nQt %4 · GStreamer · FFmpeg · dav1d\n%5\n\n%6")
-                               .arg(QLatin1String(APP_VERSION), T("Multi-channel video recorder."), T("Author"), QLatin1String(qVersion()),
+                               .arg(QLatin1String(APP_VERSION) + (update.isEmpty() ? QString() : QStringLiteral("  ·  ") + T("Version %1 is available").arg(update)),
+                                    T("Multi-channel video recorder."), T("Author"), QLatin1String(qVersion()),
                                     T("Qt, GStreamer and FFmpeg are used under the LGPL. Licences and sources: THIRD-PARTY-NOTICES.md in the program folder."),
                                     T("NDI® is a registered trademark of Vizrt NDI AB.")));
     });
+    about->setObjectName(QStringLiteral("about"));
     menuBtn->setMenu(menu);
     // dostep do folderow z nagraniami: jeden folder otwiera sie od razu, przy kilku - lista do wyboru
     auto* recBtn = new QPushButton(T("Recordings"));
@@ -684,6 +730,9 @@ void MainWindow::showSettings() {
             if (auto* sa = dlg.findChild<QScrollArea*>(); sa && QApplication::arguments().contains(QStringLiteral("--tab-ltc")))
                 if (auto* ltc = dlg.findChild<QWidget*>(QStringLiteral("ltcInput")))      // zrzut sekcji LTC
                     sa->verticalScrollBar()->setValue(ltc->mapTo(sa->widget(), QPoint(0, 0)).y() - 200);
+            if (auto* sa = dlg.findChild<QScrollArea*>(); sa && QApplication::arguments().contains(QStringLiteral("--tab-updates")))
+                if (auto* box = dlg.findChild<QWidget*>(QStringLiteral("updates")))
+                    sa->verticalScrollBar()->setValue(box->mapTo(sa->widget(), QPoint(0, 0)).y() - 200);
             QTimer::singleShot(150, &dlg, [&dlg, path] { dlg.grab().save(path); dlg.reject(); });
         });
     }

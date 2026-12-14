@@ -27,6 +27,7 @@
 #include "core/AppSettings.h"
 #include "core/ChannelManager.h"
 #include "core/Lang.h"
+#include "core/UpdateChecker.h"
 #include "media/Devices.h"
 #include "media/EncoderFactory.h"
 #include "util/FileNameTemplate.h"
@@ -313,6 +314,22 @@ SettingsDialog::SettingsDialog(QWidget* parent, RemoteControl* remote) : QDialog
     row(T("After a source change"), m_rename);
     v->addLayout(g);
 
+    // ---- nowe wersje programu
+    v->addWidget(heading(T("New versions")));
+    v->addWidget(note(T("A dot on the menu button shows that a new version is available. The program asks GitHub once a day, never while recording, and downloads nothing.")));
+    g = new QGridLayout;
+    g->setColumnStretch(1, 1);
+    g->setHorizontalSpacing(12);
+    r = 0;
+    m_updates = new QComboBox;
+    m_updates->setObjectName(QStringLiteral("updates"));      // --tab-updates
+    m_updates->addItem(T("Stable versions"), QStringLiteral("stable"));
+    m_updates->addItem(T("Stable and test versions"), QStringLiteral("all"));
+    m_updates->addItem(T("Off"), QStringLiteral("off"));
+    m_updates->setCurrentIndex(qMax(0, m_updates->findData(UpdateChecker::mode())));
+    row(T("Tell me about"), m_updates);
+    v->addLayout(g);
+
     // ---- skroty klawiszowe
     v->addWidget(heading(T("Keyboard shortcuts")));
     v->addWidget(note(T("Keys that work in the main window. One key combination runs one action. Applied when you press OK.")));
@@ -465,6 +482,7 @@ void SettingsDialog::save() {
                               m_tcSource->currentData().toBool()});
     AppSettings::setSplitFolderTemplate(m_folderTemplate->text());
     AppSettings::setRenameOnSource(m_rename->currentData().toString());
+    UpdateChecker::setMode(m_updates->currentData().toString());
     AppSettings::RemoteConfig rc;
     rc.osc = m_osc->isChecked();
     rc.oscPort = m_oscPort->value();
