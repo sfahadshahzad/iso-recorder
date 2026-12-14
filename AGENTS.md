@@ -310,4 +310,4 @@ scripts/                build.ps1, run.ps1, package.ps1
 - Pułapka: `ltc_encoder_*` z libltc w GStreamerze MSVC zapisuje slowo synchronizacji z zamienionymi bajtami; dekoder dziala poprawnie.
 - Etap 3: `output.ltcOffset` na kanal (zakladka Output), `pauses[].ltcAtResume`. `timecode.start` to polozenie 0 nagrania (MOV moze zaczynac sie klatke pozniej) - nie zmieniac na pierwsza klatke: psuje markery i wspolny timecode grupy (`markers_test`).
 - Test: `tests\ltc_test.ps1`. Niesprawdzone: sprzetowy generator, NDI, SRT, stream copy.
-- Do zrobienia przed publikacja 4.1: splash `res/splash.png` nadal ma napis 4.0.
+- Splash 4.1: `ISO_Recorder_4.1_splash.png` (= `res/splash.png`).
