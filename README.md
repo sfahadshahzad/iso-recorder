@@ -38,7 +38,7 @@ post-production.
 - [Why ISO Recorder](#why-iso-recorder)
 - [At a glance](#at-a-glance)
 - [Features](#features)
-  - [Ingest](#ingest) · [Recording](#recording) · [Multiple recording locations](#multiple-recording-locations) · [Scheduler](#scheduler) · [Live output](#live-output) · [Fault tolerance](#fault-tolerance) · [Remote control](#remote-control) · [Views and interface](#views-and-interface)
+  - [Ingest](#ingest) · [Recording](#recording) · [LTC timecode](#ltc-timecode) · [Multiple recording locations](#multiple-recording-locations) · [Scheduler](#scheduler) · [Live output](#live-output) · [Fault tolerance](#fault-tolerance) · [Remote control](#remote-control) · [Views and interface](#views-and-interface)
 - [Companion software: ISO GrowingPlayer](#companion-software-iso-growingplayer)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -156,6 +156,15 @@ tab → list view.* Open a still below to look at it in full size.
 - **Sidecar `.json`** next to every recording: clock time of the first and last frame, parts, pauses, signal losses,
   timecode and markers.
 - File-name templates with session, channel, index, source, date, time and part number.
+
+### LTC timecode
+
+- Reads **LTC** from any audio input and uses it as the start timecode of recordings, converted to each channel's frame
+  rate, with an offset in frames per channel.
+- Every recording channel shows where its timecode came from.
+- Setup, marks and limits: [User guide → LTC timecode](docs/User-Guide.md#ltc-timecode).
+
+![Four channels recording with LTC](docs/screens/ltc-marks.png)
 
 ### Multiple recording locations
 

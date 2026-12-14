@@ -1,6 +1,6 @@
 # ISO Recorder — User guide
 
-Version 4.0.
+Version 4.1.
 
 ## Contents
 
@@ -9,6 +9,7 @@ Version 4.0.
 - [Inputs](#inputs)
 - [Recording and encoding](#recording-and-encoding)
 - [Timecode and markers](#timecode-and-markers)
+- [LTC timecode](#ltc-timecode)
 - [Multiple recording locations](#multiple-recording-locations)
 - [Scheduler](#scheduler)
 - [Live output](#live-output)
@@ -98,38 +99,11 @@ independent pipeline.
 
 ## Timecode and markers
 
-**Timecode** starts at the time of day of the first recorded frame (computer clock, or LTC — see below) and then counts the frames of the
+**Timecode** starts at the time of day of the first recorded frame (computer clock, or [LTC](#ltc-timecode)) and then counts the frames of the
 file, so a pause leaves no gap in it. 29.97 and 59.94 fps use drop-frame. Channels started together get the same
 timecode. MOV files carry a timecode track; MP4, MKV and MPEG-TS do not — their timecode is in the `.json` sidecar.
 If your editing program needs the timecode inside the file, record to MOV.
 Stream copy gets timecode only when the sender announces one of the frame rates above.
-
-### Timecode from LTC
-
-LTC (linear timecode) is an audio signal from a timecode generator. In **Settings → Timecode (LTC)**:
-
-1. **LTC input** — the recording device the generator is connected to (line input or USB sound card), or an output
-   device marked *(system sound)*.
-2. **Audio channel** — left or right.
-3. **Recording timecode** — *LTC input* to use it for new recordings; *Computer clock* only shows it.
-
-The status bar shows the timecode that arrives and its frame rate (24, 25 or 30), or **LTC: no signal**.
-
-At REC every channel takes its start timecode from LTC, converted to the frame rate of the channel (25 fps LTC on a
-50 fps channel gives every second frame number). After that the timecode counts the frames of the file: it runs on
-through a pause, and the sidecar keeps the LTC read at each resume. Changing the setting does not affect recordings
-already running.
-
-- While a channel records with LTC selected, it shows a mark on its tile, in the list, in the inspector and in the
-  large preview: violet **LTC** (timecode from the signal), amber **LTC?** (signal lost before REC, counting on from
-  the last reading) or amber **LTC ✕** (no LTC received, computer clock).
-- **LTC offset (frames)** (Output tab) is added to the timecode of one channel. Use a negative value when its picture
-  arrives later than the LTC, for example over NDI or SRT.
-- With no LTC received the recording uses the computer clock; after a lost signal it counts on from the last reading.
-  The event log says which happened.
-- The accuracy depends on the delay of the audio input and of the video source. Check it once with your equipment, for
-  example by filming the generator's display, and set the offset.
-- LTC does not synchronize cameras (that is genlock).
 
 **Markers** are added to the selected channels that are recording with the **ADD MARKER** button in the *Selected channels*
 panel or the `M` key. Adding to all recording channels has its own shortcut (no default key). OSC, MIDI and Companion
@@ -143,6 +117,69 @@ stops, two more files appear next to it:
 - `<name>.premiere.xml` — Premiere Pro: *File → Import*; the sequence carries the markers.
 
 The two export formats follow the published layouts but have not been verified in those programs yet.
+
+## LTC timecode
+
+LTC (linear timecode) is an audio signal from a timecode generator. ISO Recorder can read it from any audio input and
+use it as the start timecode of recordings. One LTC input serves all channels.
+
+### What you need
+
+- **An LTC source**: a timecode generator, a recorder or mixer with an LTC output, or for trying it out a phone or
+  computer playing an LTC audio file.
+- **An audio input on the computer**: a line input or a USB sound card. A virtual audio cable works when the signal
+  comes from software on the same computer. Do not send LTC over Bluetooth.
+
+Connect the LTC output to the line input. LTC is loud and constant by nature; lower the input level only if the signal
+clips and is not read.
+
+### Setting it up
+
+![Settings, section Timecode (LTC): LTC input, audio channel and recording timecode](screens/ltc-settings.png)
+
+In **Settings → Timecode (LTC)**:
+
+1. **LTC input** — the recording device the source is connected to, or an output device marked *(system sound)*.
+2. **Audio channel** — left or right.
+3. **Recording timecode** — *LTC input* to use it for new recordings; *Computer clock* (the default) only shows it.
+
+The status bar shows the timecode that arrives and its frame rate (24, 25 or 30), **LTC: no signal**, or
+**LTC: cannot open the input**. Check it before you press REC.
+
+### While recording
+
+![Four channels recording with the LTC mark on each tile](screens/ltc-marks.png)
+
+With LTC selected, every recording channel shows a mark on its tile, in the list, in the inspector and in the large
+preview:
+
+| Mark | Meaning |
+|---|---|
+| violet **LTC** | the timecode comes from the signal |
+| amber **LTC?** | the signal was lost before REC; the timecode counts on from the last reading |
+| amber **LTC ✕** | no LTC has been received; the computer clock is used |
+
+The recording starts in all three cases, and the event log says what happened.
+
+At REC every channel takes its start timecode from LTC, converted to the frame rate of the channel (25 fps LTC on a
+50 fps channel gives every second frame number). After that the timecode counts the frames of the file: it runs on
+through a pause, and the `.json` sidecar keeps the LTC read at each resume (`ltcAtResume`). A change of the setting does
+not affect recordings already running.
+
+### Offset and accuracy
+
+**LTC offset (frames)** on the **Output** tab is added to the timecode of one channel. Use a negative value when its
+picture arrives later than the LTC, for example over NDI or SRT.
+
+The accuracy depends on the delay of the audio input and of the video source. Check it once with your equipment, for
+example by filming the generator's display, and set the offset.
+
+### Limits
+
+- LTC labels frames; it does not synchronize cameras (that is genlock).
+- Only MOV files carry a timecode track. For MP4, MKV and MPEG-TS the timecode is in the `.json` sidecar.
+- Tested with a generated signal through a virtual audio cable, not yet with a hardware generator or with NDI or SRT
+  sources.
 
 ## Multiple recording locations
 
