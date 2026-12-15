@@ -22,6 +22,9 @@ Version numbers: 0.1, 0.2, … (version plan: `instrukcja_koncowa.md`, chapter 6
   the channel with a message; **Reconnect source** starts it again.
 - Test: `tests\signal_test.ps1`, with a simulated card. **The DeckLink alarm and the pixel-format stop are not checked on a
   real card.**
+- Known issue, also in earlier versions: on integrated Intel graphics, many 1080i inputs at once can load the graphics driver so much that the program window
+  stops responding; during a stress test the whole computer froze once. The cause is not confirmed. If this happens, set the environment
+  variable `ISOREC_NO_GPU=1` before starting the program: pictures are then scaled on the CPU. Test your number of channels before a production.
 
 ## 4.1
 

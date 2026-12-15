@@ -327,6 +327,9 @@ scripts/                build.ps1, run.ps1, package.ps1
 - Niesprawdzone: prawdziwa karta DeckLink.
 - Znane, takze przed 4.2: przy 8 kanalach 1080i skalowanych na Intel UHD 630 okno czasem zawisa w `BitBlt` Windows
   (ok. 1 na 12 uruchomien testowych; z `ISOREC_NO_GPU=1` nie wystapilo w jednej probie). Przyczyna nieznana.
+  **2026-12-15 20:17 taki test z ruchomym, polprzezroczystym oknem na wierzchu zawiesil caly komputer (twardy restart, brak
+  zrzutu).** Nie uruchamiaj serii 8-16 kanalow `--fake-deck` na komputerze wlasciciela bez jego zgody. Zrzuty wielu kanalow
+  rob z `ISOREC_NO_GPU=1`.
 
 ## Nowe wersje (4.2)
 

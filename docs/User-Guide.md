@@ -297,5 +297,8 @@ network only.
 - A DeckLink signal whose pixel format does not match stops the channel with a message instead of restarting it: check the
   signal, then press **Reconnect source**.
 - A failure of one channel does not stop the others.
+- **Known issue.** On integrated Intel graphics, many 1080i inputs at once can load the graphics driver so much that the program window
+  stops responding; during a stress test the whole computer froze once. The cause is not confirmed. If this happens, set the environment
+  variable `ISOREC_NO_GPU=1` before starting the program: pictures are then scaled on the CPU. Test your number of channels before a production.
 - Recordings interrupted by a program or power failure are found at the next start and the interrupted MKV part is
   rewritten with its duration and index.
