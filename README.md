@@ -127,7 +127,8 @@ tab → list view.* Open a still below to look at it in full size.
 
 - **SRT** in caller or listener mode, **RTSP** (UDP or TCP interleaved), **NDI** with automatic source discovery
   (full NDI and NDI|HX), **WebRTC** from a WHEP endpoint.
-- **Blackmagic DeckLink** SDI / HDMI with automatic video-mode detection and deinterlacing
+- **Blackmagic DeckLink** SDI / HDMI with automatic video-mode detection (or a fixed mode, connection and pixel format
+  for cards that do not report the input format), the live signal state in the inspector and deinterlacing
   *(implemented, not yet verified on hardware)*.
 - **UVC cameras and capture cards** with selectable resolution and frame rate; **screen** and single-**window** capture.
 - Per-channel raster (720p to 2160p and other aspect ratios with letterboxing, scaled on the graphics card) and frame rate: 23.976 / 24 / 25 / 29.97 / 30 / 50 / 59.94 / 60 fps.

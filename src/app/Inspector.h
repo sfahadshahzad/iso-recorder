@@ -1,5 +1,6 @@
 #pragma once
 #include <QHash>
+#include <QList>
 #include <QWidget>
 
 #include "core/Schedule.h"
@@ -67,6 +68,13 @@ private:
     QComboBox* m_device;
     QLineEdit* m_uri;
     QComboBox* m_camMode;
+    QComboBox* m_deckMode;
+    QComboBox* m_deckConnection;
+    QComboBox* m_deckFormat;
+    QComboBox* m_deckChannels;
+    QComboBox* m_deckAudioConnection;
+    QLabel* m_deckStatus;
+    QList<QLabel*> m_deckLabels;    // etykiety pol DeckLink - widoczne tylko dla tego typu wejscia
     QComboBox* m_loss;
     QComboBox* m_gain;
     void fillCameraModes(const QString& cameraPath);

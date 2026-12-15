@@ -75,6 +75,59 @@ QWidget* placeholder(const QString& text) {
     l->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     return l;
 }
+
+// Tryby obrazu HD/2K/4K/8K: nazwa wtyczki na czytelna ("2160p25" -> "4K 25p", "2kdcip5994" -> "2K DCI 59.94p").
+QString modeName(const QString& value) {
+    struct Prefix { const char* nick; const char* text; } prefixes[] = {
+        {"8kdcip", "8K DCI "}, {"8kp", "8K "}, {"4kdcip", "4K DCI "}, {"2160p", "4K "},
+        {"2kdcip", "2K DCI "}, {"1556p", "2K "}};
+    for (const Prefix& p : prefixes) {
+        const QString nick = QString::fromLatin1(p.nick);
+        if (!value.startsWith(nick)) continue;
+        const QString digits = value.mid(nick.size());
+        bool ok = false;
+        digits.toInt(&ok);
+        if (!ok) break;
+        const QString rate = digits.size() == 4 ? digits.left(2) + QLatin1Char('.') + digits.right(2) : digits;
+        return QString::fromLatin1(p.text) + rate + QLatin1Char('p');
+    }
+    return QString();
+}
+
+// Etykiety pol DeckLink; wartosci to nazwy wlasciwosci wtyczki decklink (Devices::deck*).
+QString deckLabel(const QString& value) {
+    if (value == QLatin1String("auto")) return T("Auto");
+    if (value == QLatin1String("ntsc")) return QStringLiteral("NTSC 480i");
+    if (value == QLatin1String("ntsc2398")) return QStringLiteral("NTSC 480i 23.98");
+    if (value == QLatin1String("ntsc-widescreen")) return QStringLiteral("NTSC 480i 16:9");
+    if (value == QLatin1String("ntsc2398-widescreen")) return QStringLiteral("NTSC 480i 23.98 · 16:9");
+    if (value == QLatin1String("pal")) return QStringLiteral("PAL 576i");
+    if (value == QLatin1String("pal-widescreen")) return QStringLiteral("PAL 576i 16:9");
+    if (value == QLatin1String("ntsc-p")) return QStringLiteral("NTSC 480p");
+    if (value == QLatin1String("ntsc-p-widescreen")) return QStringLiteral("NTSC 480p 16:9");
+    if (value == QLatin1String("pal-p")) return QStringLiteral("PAL 576p");
+    if (value == QLatin1String("pal-p-widescreen")) return QStringLiteral("PAL 576p 16:9");
+    const QString mode = modeName(value);
+    if (!mode.isEmpty()) return mode;
+    if (value == QLatin1String("sdi")) return QStringLiteral("SDI");
+    if (value == QLatin1String("hdmi")) return QStringLiteral("HDMI");
+    if (value == QLatin1String("optical-sdi")) return QStringLiteral("Optical SDI");
+    if (value == QLatin1String("component")) return QStringLiteral("Component");
+    if (value == QLatin1String("composite")) return QStringLiteral("Composite");
+    if (value == QLatin1String("svideo")) return QStringLiteral("S-Video");
+    if (value == QLatin1String("8bit-yuv")) return QStringLiteral("8-bit YUV (UYVY)");
+    if (value == QLatin1String("10bit-yuv")) return QStringLiteral("10-bit YUV (v210)");
+    if (value == QLatin1String("8bit-argb")) return QStringLiteral("8-bit ARGB");
+    if (value == QLatin1String("8bit-bgra")) return QStringLiteral("8-bit BGRA");
+    if (value == QLatin1String("10bit-rgb")) return QStringLiteral("10-bit RGB (r210)");
+    if (value == QLatin1String("max")) return QStringLiteral("Max");
+    if (value == QLatin1String("embedded")) return T("Embedded (SDI/HDMI)");
+    if (value == QLatin1String("aes")) return QStringLiteral("AES/EBU");
+    if (value == QLatin1String("analog")) return T("Analog");
+    if (value == QLatin1String("analog-xlr")) return QStringLiteral("Analog XLR");
+    if (value == QLatin1String("analog-rca")) return QStringLiteral("Analog RCA");
+    return value;
+}
 }
 
 Inspector::Inspector(ChannelManager* mgr, QWidget* parent) : QWidget(parent), m_mgr(mgr) {
@@ -172,6 +225,38 @@ QWidget* Inspector::buildInputPage() {
     row(g, T("Input type"), m_type);
     m_device = new QComboBox;
     row(g, T("Device"), m_device);
+    // DeckLink: wlasciwosci decklinkvideosrc / decklinkaudiosrc. Auto wykrywa sygnal z karty (tryb, zlacze i format
+    // pikseli); stale wartosci sa dla kart bez wykrywania formatu wejscia. Widoczne tylko przy tym typie wejscia (refresh).
+    m_deckMode = new QComboBox;
+    m_deckLabels << row(g, T("DeckLink mode"), m_deckMode);
+    for (const QString& mode : Devices::deckModes())
+        m_deckMode->addItem(mode == QLatin1String("auto") ? T("Auto (detect the signal)") : deckLabel(mode), mode);
+    m_deckConnection = new QComboBox;
+    m_deckLabels << row(g, T("DeckLink connection"), m_deckConnection);
+    for (const QString& c : Devices::deckConnections()) m_deckConnection->addItem(deckLabel(c), c);
+    m_deckFormat = new QComboBox;
+    m_deckLabels << row(g, T("DeckLink pixel format"), m_deckFormat);
+    for (const QString& f : Devices::deckVideoFormats()) m_deckFormat->addItem(deckLabel(f), f);
+    m_deckChannels = new QComboBox;
+    m_deckLabels << row(g, T("DeckLink audio channels"), m_deckChannels);
+    for (const QString& c : Devices::deckAudioChannels()) m_deckChannels->addItem(deckLabel(c), c);
+    m_deckAudioConnection = new QComboBox;
+    m_deckLabels << row(g, T("DeckLink audio input"), m_deckAudioConnection);
+    for (const QString& c : Devices::deckAudioConnections()) m_deckAudioConnection->addItem(deckLabel(c), c);
+    m_deckStatus = new QLabel;      // "signal" karty i tryb obrazu wykryty przy auto
+    m_deckLabels << row(g, T("DeckLink signal"), m_deckStatus);
+    for (QLabel* l : m_deckLabels) l->setVisible(false);
+    for (QComboBox* c : {m_deckMode, m_deckConnection, m_deckFormat, m_deckChannels, m_deckAudioConnection}) c->setVisible(false);
+    // stan sygnalu zmienia sie bez udzialu programu (kabel, nadawca) - odczyt co 1 s, tylko dla widocznego kanalu
+    auto* deckTimer = new QTimer(this);
+    connect(deckTimer, &QTimer::timeout, this, [this] {
+        Channel* ch = m_mgr->active();
+        if (!ch || ch->config().in.type != QLatin1String("decklink") || !m_deckStatus->isVisible()) return;
+        const QString status = ch->decklinkStatus();
+        const QString text = status.isEmpty() ? T("not detected") : status;
+        if (text != m_deckStatus->text()) m_deckStatus->setText(text);
+    });
+    deckTimer->start(1000);
     // zrodla NDI pojawiaja sie w sieci i znikaja - lista odswieza sie sama, gdy nie jest rozwinieta
     auto* ndiTimer = new QTimer(this);
     connect(ndiTimer, &QTimer::timeout, this, [this] {
@@ -262,7 +347,8 @@ QWidget* Inspector::buildInputPage() {
     connect(m_wave, &QComboBox::activated, this, &Inspector::commitInput);
     connect(m_device, &QComboBox::activated, this, &Inspector::commitInput);
     connect(m_uri, &QLineEdit::editingFinished, this, &Inspector::commitInput);
-    for (QComboBox* c : {m_camMode, m_loss, m_gain}) connect(c, &QComboBox::activated, this, &Inspector::commitInput);
+    for (QComboBox* c : {m_camMode, m_loss, m_gain, m_deckMode, m_deckConnection, m_deckFormat, m_deckChannels, m_deckAudioConnection})
+        connect(c, &QComboBox::activated, this, &Inspector::commitInput);
     connect(m_type, &QComboBox::activated, this, [this](int i) {
         fillDevices(m_type->itemData(i).toString());
         commitInput();
@@ -820,6 +906,12 @@ void Inspector::commitInput() {
             in.deckName = dev.value(1);
             in.deckIndex = dev.value(2).toInt();
         }
+        // wlasciwosci karty: zmiana restartuje kanal (setInput), wiec pola sa zablokowane podczas nagrywania
+        in.deckMode = m_deckMode->currentData().toString();
+        in.deckConnection = m_deckConnection->currentData().toString();
+        in.deckVideoFormat = m_deckFormat->currentData().toString();
+        in.deckAudioChannels = m_deckChannels->currentData().toString();
+        in.deckAudioConnection = m_deckAudioConnection->currentData().toString();
     }
     if (in.type == QLatin1String("ndi")) {
         if (ch->config().in.type != QLatin1String("ndi")) in.uri.clear();      // adres SRT/RTSP nie jest nazwa zrodla NDI
@@ -1062,6 +1154,25 @@ void Inspector::refresh() {
     m_device->setCurrentIndex(devIndex);
     m_device->setEnabled(editable && (in.type == QLatin1String("screen") || in.type == QLatin1String("camera") || in.type == QLatin1String("window") ||
                                       in.type == QLatin1String("ndi") || in.type == QLatin1String("decklink")));
+    // Pola DeckLink tylko dla tego wejscia; zmiana trybu/zacza/formatu restartuje kanal, wiec sa blokowane podczas nagrywania.
+    const bool deck = in.type == QLatin1String("decklink");
+    for (QLabel* l : m_deckLabels) l->setVisible(deck);
+    for (QComboBox* c : {m_deckMode, m_deckConnection, m_deckFormat, m_deckChannels, m_deckAudioConnection}) {
+        c->setVisible(deck);
+        c->setEnabled(editable);
+    }
+    m_deckStatus->setVisible(deck);
+    // Pola karty trzymaja ustawienia biezacego kanalu takze wtedy, gdy sa ukryte: po przejsciu na DeckLink nie moga
+    // przejac wartosci z innego kanalu.
+    m_deckMode->setCurrentIndex(qMax(0, m_deckMode->findData(in.deckMode)));
+    m_deckConnection->setCurrentIndex(qMax(0, m_deckConnection->findData(in.deckConnection)));
+    m_deckFormat->setCurrentIndex(qMax(0, m_deckFormat->findData(in.deckVideoFormat)));
+    m_deckChannels->setCurrentIndex(qMax(0, m_deckChannels->findData(in.deckAudioChannels)));
+    m_deckAudioConnection->setCurrentIndex(qMax(0, m_deckAudioConnection->findData(in.deckAudioConnection)));
+    if (deck) {
+        const QString status = ch->decklinkStatus();
+        m_deckStatus->setText(status.isEmpty() ? T("not detected") : status);
+    }
     if (in.type == QLatin1String("camera") && m_camMode->property("forCamera").toString() != in.cameraPath) fillCameraModes(in.cameraPath);
     if (in.type != QLatin1String("camera") && m_camMode->count() != 1) fillCameraModes(QString());
     int camIndex = m_camMode->findData(in.cameraMode);

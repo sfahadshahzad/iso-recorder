@@ -79,6 +79,13 @@ struct InputConfig {
     qint64 deckId = -1;                           // DeckLink: staly identyfikator wejscia (persistent-id); -1 = nieznany
     int deckIndex = 0;                            // DeckLink: numer urzadzenia, uzywany tylko bez identyfikatora i nazwy
     QString deckName;
+    // DeckLink: wlasciwosci decklinkvideosrc / decklinkaudiosrc wybierane w zakladce Input. "auto" = karta wykrywa sygnal
+    // (tryb, zlacze i format pikseli); "max" = wszystkie kanaly dzwieku karty.
+    QString deckMode = QStringLiteral("auto");
+    QString deckConnection = QStringLiteral("auto");
+    QString deckVideoFormat = QStringLiteral("auto");
+    QString deckAudioChannels = QStringLiteral("2");
+    QString deckAudioConnection = QStringLiteral("auto");
     // dzwiek przychodzi razem z obrazem (strumien sieciowy, karta DeckLink) - pole "Audio source" nie ma zastosowania
     bool embeddedAudio() const { return isNetwork() || type == QLatin1String("decklink"); }
     QString cameraPath;                           // kamera: sciezka urzadzenia
@@ -167,6 +174,8 @@ public:
     double level(int ch) const { return m_level[size_t(ch & 1)]; }   // 0..1 (-60..0 dBFS)
     QString formatText() const;
     QString sourceText() const;
+    // DeckLink: stan wejscia z karty - czy jest sygnal i jaki tryb obrazu wykrylo zrodlo; puste = kanal nie jest DeckLinkiem.
+    QString decklinkStatus() const;
 
     void startPreview();
     void stopPreview();

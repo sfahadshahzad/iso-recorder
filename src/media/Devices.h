@@ -43,6 +43,14 @@ QList<DeckInput> decklinks();
 int findDeck(const QList<DeckInput>& inputs, qint64 persistentId, const QString& name, int number);
 // Wlasciwosc dla decklinkvideosrc i decklinkaudiosrc: "persistent-id=X" albo "device-number=N".
 QString deckSelector(const QList<DeckInput>& inputs, qint64 persistentId, const QString& name, int number);
+// Pola wejscia DeckLink wybierane w interfejsie (nazwy wartosci wlasciwosci wtyczki decklink; pierwsza = auto).
+QStringList deckModes();             // tryb obrazu: "auto", "ntsc", "720p50", "1080p25", ...
+QStringList deckConnections();       // zlacze obrazu: "auto", "sdi", "hdmi", ...
+QStringList deckVideoFormats();      // format pikseli: "auto", "8bit-yuv", "10bit-yuv", ...
+QStringList deckAudioChannels();     // liczba kanalow dzwieku: "2", "8", "16", "max"
+QStringList deckAudioConnections();  // zlacze dzwieku: "auto", "embedded", ...
+// Wartosc pola z listy; nieznana (np. z recznie edytowanej listy kanalow) wraca do pierwszej pozycji listy.
+QString deckField(const QStringList& values, const QString& value);
 // Sprawdzenie odczytu i wyboru wejsc bez karty; failed = liczba bledow.
 QString decklinkSelfTest(int* failed);
 }

@@ -65,11 +65,20 @@ The **View** buttons in the header switch between five layouts:
 | **RTSP** | UDP or TCP interleaved |
 | **NDI** | automatic source discovery; NDI and NDI\|HX. Needs NDI Tools or the NDI Runtime |
 | **WebRTC** | from a WHEP endpoint |
-| **Blackmagic DeckLink** | SDI / HDMI, video-mode detection, deinterlacing. Needs Desktop Video. On cards with several inputs every channel takes its own input (**Device**); close other programs that use it. *Not yet verified on hardware* |
+| **Blackmagic DeckLink** | SDI / HDMI, deinterlacing. **Auto** detects the input signal. Needs Desktop Video. On cards with several inputs every channel takes its own input (**Device**); close other programs that use it. *Not yet verified on hardware* |
 | **Camera** | UVC cameras and capture cards, selectable size and frame rate |
 | **Screen / window** | a whole screen or one window |
 | **Test generator** | bars, patterns, digital and analog clock, tone and ticks |
 | **None** | the channel stays in the list but is off |
+
+**DeckLink input.** Leave **DeckLink mode**, **DeckLink connection** and **DeckLink pixel format** on *Auto*: the card
+then reports the format it receives. Set them by hand only for cards that do not detect the input format (the mode is
+then fixed, and *Auto* pixel format means 8-bit YUV). **DeckLink signal** under the fields shows the state of the input,
+refreshed every second: *No signal*, or the detected picture size, frame rate and pixel format (for example
+`1920 × 1080 · 25i · UYVY`). Audio comes from the same card input: **DeckLink audio input** selects embedded SDI/HDMI,
+AES/EBU or analog sound, **DeckLink audio channels** how many channels the card delivers (the recording is 48 kHz stereo).
+In the pipeline the video mode, connection and pixel format are fixed at the start of a channel; changing them restarts
+the channel, so they are locked while recording.
 
 Every channel has its own video format (720p, 1080p, 2160p and other aspect ratios, letterboxed) and frame rate
 (23.976, 24, 25, 29.97, 30, 50, 59.94, 60 fps). Scaling runs on the graphics card (Direct3D 11) when it can.

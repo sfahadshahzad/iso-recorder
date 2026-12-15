@@ -415,6 +415,49 @@ QString Channel::sourceText() const {
     return T("Test generator");
 }
 
+// Karta DeckLink: "signal" mowi, czy wejscie ma sygnal, a capsy zrodla - co wykryla karta (rozmiar, klatkaz, format
+// pikseli, takze przy mode/connection/video-format = auto). Odczyt tylko wlasciwosci i capsow, wiec nie zmienia stanu
+// potoku; uzywany przez zakladke Input.
+QString Channel::decklinkStatus() const {
+    if (m_cfg.in.type != QLatin1String("decklink") || !m_pipeline) return QString();
+    // kanal zatrzymany albo jeszcze nie uruchomiony: "signal" nie mowi wtedy nic o wejsciu karty
+    GstState state = GST_STATE_NULL;
+    gst_element_get_state(m_pipeline, &state, nullptr, 0);
+    if (state < GST_STATE_PAUSED) return QString();
+    GstElement* src = gst_bin_get_by_name(GST_BIN(m_pipeline), "dvsrc");
+    if (!src) return QString();
+    gboolean hasSignal = FALSE;
+    g_object_get(src, "signal", &hasSignal, nullptr);
+    QString text;
+    if (!hasSignal) {
+        text = T("No signal");
+    } else if (GstPad* pad = gst_element_get_static_pad(src, "src")) {
+        if (GstCaps* caps = gst_pad_get_current_caps(pad)) {
+            const GstStructure* s = gst_caps_get_structure(caps, 0);
+            int w = 0, h = 0, num = 0, den = 0;
+            gst_structure_get_int(s, "width", &w);
+            gst_structure_get_int(s, "height", &h);
+            gst_structure_get_fraction(s, "framerate", &num, &den);
+            if (w > 0 && h > 0) {
+                text = QStringLiteral("%1 × %2").arg(w).arg(h);
+                if (num > 0 && den > 0) {
+                    const double rate = double(num) / den;
+                    const bool interlaced = g_strcmp0(gst_structure_get_string(s, "interlace-mode"), "interleaved") == 0;
+                    text += QStringLiteral(" · %1%2").arg(QString::number(rate, 'f', rate == qRound(rate) ? 0 : 2),
+                                                          interlaced ? QStringLiteral("i") : QStringLiteral("p"));
+                }
+                // format pikseli wykryty przez karte (UYVY, v210, ARGB, ...)
+                if (const gchar* format = gst_structure_get_string(s, "format"))
+                    text += QStringLiteral(" · %1").arg(QString::fromLatin1(format));
+            }
+            gst_caps_unref(caps);
+        }
+        gst_object_unref(pad);
+    }
+    gst_object_unref(src);
+    return text.isEmpty() ? T("Signal detected") : text;
+}
+
 void Channel::setState(ChannelState s, const QString& error) {
     m_state = s;
     m_error = error;
@@ -523,14 +566,21 @@ QString Channel::sourceDescription() const {
             .arg(quoted(networkUri()), scale, fps, gain);
     }
     if (m_cfg.in.type == QLatin1String("decklink")) {
-        // Karta Blackmagic DeckLink: tryb obrazu wykrywany automatycznie, obraz z przeplotem jest rozplatany,
-        // dzwiek pochodzi z tego samego wejscia karty (osadzony w HDMI / SDI).
+        // Karta Blackmagic DeckLink: tryb obrazu, zlacze i format pikseli wykrywane automatycznie (auto) albo wybrane
+        // w zakladce Input; obraz z przeplotem jest rozplatany, dzwiek pochodzi z tego samego wejscia karty.
+        // Nieznane wartosci (recznie edytowana lista kanalow) wracaja do "auto" i nie trafiaja do opisu potoku.
         const QString input = Devices::deckSelector(Devices::decklinks(), m_cfg.in.deckId, m_cfg.in.deckName, m_cfg.in.deckIndex);
-        return QStringLiteral("decklinkvideosrc %1 mode=auto connection=auto ! queue ! deinterlace mode=auto "
-                              "! %2 ! videorate ! video/x-raw,framerate=%3 ! tee name=tv "
-                              "decklinkaudiosrc %1 ! queue ! audioconvert ! audioresample%4 "
-                              "! audio/x-raw,rate=48000,channels=2 ")
-            .arg(input, scale, fps, gain);
+        const QString mode = Devices::deckField(Devices::deckModes(), m_cfg.in.deckMode);
+        const QString connection = Devices::deckField(Devices::deckConnections(), m_cfg.in.deckConnection);
+        const QString videoFormat = Devices::deckField(Devices::deckVideoFormats(), m_cfg.in.deckVideoFormat);
+        const QString channels = Devices::deckField(Devices::deckAudioChannels(), m_cfg.in.deckAudioChannels);
+        const QString audioConnection = Devices::deckField(Devices::deckAudioConnections(), m_cfg.in.deckAudioConnection);
+        return QStringLiteral("decklinkvideosrc name=dvsrc %1 mode=%2 connection=%3 video-format=%4 "
+                              "! queue ! deinterlace mode=auto "
+                              "! %5 ! videorate ! video/x-raw,framerate=%6 ! tee name=tv "
+                              "decklinkaudiosrc name=dasrc %1 channels=%7 connection=%8 "
+                              "! queue ! audioconvert ! audioresample%9 ! audio/x-raw,rate=48000,channels=2 ")
+            .arg(input, mode, connection, videoFormat, scale, fps, channels, audioConnection, gain);
     }
     QString video;
     if (m_cfg.in.type == QLatin1String("screen")) {

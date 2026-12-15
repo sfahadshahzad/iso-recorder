@@ -2,6 +2,21 @@
 
 Version numbers: 0.1, 0.2, … (version plan: `instrukcja_koncowa.md`, chapter 6).
 
+## 4.2
+
+- **DeckLink input: the card's fields in the inspector.** **DeckLink mode**, **DeckLink connection**,
+  **DeckLink pixel format**, **DeckLink audio input** and **DeckLink audio channels** can be set by hand, or left on
+  **Auto** (the default) so the card detects the incoming signal. All values are kept in the channel list and in the
+  session, so a saved list opens the same input settings; lists from older versions open with every field on *Auto*.
+- **Live DeckLink signal state** under the fields: *No signal*, or the picture the card receives — size, frame rate and
+  pixel format (for example `1920 × 1080 · 25i · UYVY`) — refreshed every second while the channel runs.
+- The mode list covers the SD, HD, 2K, UHD, DCI and 8K input modes of the GStreamer decklink plugin. Setting any of the
+  fields restarts the channel, so they are locked while recording. With a fixed mode, *Auto* pixel format means 8-bit
+  YUV (the plugin keeps the default format).
+- Test: `tests\decklink_test.ps1` (no card: the field names are checked against the plugin's enumerations, the list
+  save/load and unknown values falling back to *Auto*). **Not checked on a real DeckLink card, and the audio connection
+  and channel options are untested on hardware.**
+
 ## 4.1
 
 - **LTC timecode from an audio input** (issue #3). **Settings → Timecode (LTC)** selects a recording device (or the
