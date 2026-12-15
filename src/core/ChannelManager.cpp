@@ -42,6 +42,18 @@ ChannelManager::ChannelManager(QObject* parent) : QObject(parent) {
     connect(this, &ChannelManager::listChanged, this, &ChannelManager::markDirty);    // dodanie, usuniecie, kolejnosc
 }
 
+void ChannelManager::setPersistence(bool on) {
+    m_persist = on;
+    if (on) setShowInputFormat(AppSettings::showInputFormat());
+}
+
+void ChannelManager::setShowInputFormat(bool on) {
+    if (on == m_showInput) return;
+    m_showInput = on;
+    if (m_persist) AppSettings::setShowInputFormat(on);
+    emit formatViewChanged();
+}
+
 // Scheduler. Kazda regula to okno "od - do". Na poczatku okna kanal zaczyna nagrywac, na koncu konczy, w trakcie moze
 // dzielic plik. Stan jest porownywany z zegarem sciennym 4 razy na sekunde, wiec uspienie komputera, przestawienie
 // zegara i zmiana czasu niczego nie gubia ani nie powtarzaja: okno jest "obsluzone" dokladnie raz (po poczatku okna).

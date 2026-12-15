@@ -290,6 +290,7 @@ real program against real senders rather than mocks:
 | Stream copy | file compared with the incoming stream: codec, bitrate, key-frame starts, continuous time stamps |
 | Codecs and containers | every allowed codec × container pair, plus ProRes 1080p in real time |
 | Timecode | LTC decoding and conversion; recordings from an LTC signal through a virtual audio cable |
+| Input signal | simulated DeckLink card: signal lost and restored mid-recording, repeated source failures |
 | Scheduler | start on the planned second, split, late start, live output inside the window; daylight-saving maths |
 | Redundancy | two-folder recording, failure of the second folder, switch to the spare volume |
 | Crash recovery | the program is killed mid-recording, then the files are repaired and verified |

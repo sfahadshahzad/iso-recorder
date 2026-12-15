@@ -88,6 +88,9 @@ QString AppSettings::renameOnSource() {
 }
 void AppSettings::setRenameOnSource(const QString& mode) { store().setValue(QStringLiteral("renameOnSource"), mode); }
 
+bool AppSettings::showInputFormat() { return store().value(QStringLiteral("showInputFormat"), false).toBool(); }
+void AppSettings::setShowInputFormat(bool on) { store().setValue(QStringLiteral("showInputFormat"), on); }
+
 AppSettings::RemoteConfig AppSettings::remoteConfig() {
     QSettings s = store();
     RemoteConfig c;

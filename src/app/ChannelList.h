@@ -56,6 +56,7 @@ public:
     static int thumbWidthFor(int rowH) { return (rowH - 8) * 16 / 9; }
 
 protected:
+    bool event(QEvent*) override;
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseDoubleClickEvent(QMouseEvent*) override;
@@ -72,6 +73,7 @@ private:
     bool m_pressed = false;
     bool m_dragging = false;
     QRect buttonRect(const ListColumns& c, int i) const;
+    QRect formatRect(const ListColumns& c) const;
     ChannelManager* m_mgr;
     Channel* m_ch;
     int m_number;

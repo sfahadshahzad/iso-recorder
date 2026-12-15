@@ -165,8 +165,12 @@ public:
 
     const QImage& frame() const { return m_frame; }
     double level(int ch) const { return m_level[size_t(ch & 1)]; }   // 0..1 (-60..0 dBFS)
-    QString formatText() const;
+    QString formatText() const;              // format nagrania, np. "1080p25"
+    QString inputText() const { return m_inputText; }    // format odbierany ze zrodla, np. "1080i50"; pusty = brak sygnalu albo nieznany
+    QString formatLabel(bool input) const;   // etykieta w interfejsie: "REC 1080p25" albo "IN 1080i50"
     QString sourceText() const;
+    bool isDeckLink() const { return m_cfg.in.type == QLatin1String("decklink"); }
+    QString lostText() const;                // napis przy zaniku: karta nie laczy sie ponownie, tylko czeka na sygnal
 
     void startPreview();
     void stopPreview();
@@ -205,7 +209,10 @@ public:
     QString encoderName() const { return m_encoderName; }
     bool encoderIsHardware() const { return m_encoderHw; }
     void pollRecording();    // co 1 s: rozmiar plikow, biezacy bitrate, zapelnienie kolejki zapisu
-    void pollSource();       // co 1 s: stan zrodla sieciowego (zanik i powrot sygnalu)
+    void pollSource();       // co 1 s: stan zrodla (zanik i powrot sygnalu) i format wejscia
+    // Test bez karty: kanaly DeckLink dostaja obraz testowy 1080i50; signal = stan wejscia "karty".
+    static void setFakeDeck(bool signal);
+    void failSourceForTest(const QString& text);     // test: blad zrodla z podanym komunikatem, jak z wtyczki
     // Zrodlo sieciowe nie podaje sygnalu: kanal gra dalej (czarny obraz, cisza), nagranie trwa, zrodlo laczy sie ponownie.
     bool signalLost() const { return m_signalLost; }
     QString networkUri() const;
@@ -256,7 +263,12 @@ private:
     static GstPadProbeReturn onStopBlock(GstPad* pad, GstPadProbeInfo* info, gpointer user);
     void setState(ChannelState s, const QString& error = {});
     void restart();
-    void sourceFailed(const QString& text);     // awaria zrodla: kanal w stan bledu + ponawianie startu
+    // Awaria zrodla: kanal w stan bledu + ponawianie startu. retry = false: ponawianie nic nie da, kanal czeka na uzytkownika.
+    void sourceFailed(const QString& text, bool retry = true);
+    void pollSignal();
+    void setSignalLost(bool lost);
+    bool deckSignal() const;
+    void refreshInputText();
     void scheduleRetry();
     void applyGain();
     void abandonPipeline();
@@ -294,6 +306,10 @@ private:
     int m_retryCount = 0;
     bool m_autoRecord = false;              // po udanym restarcie wznowic nagrywanie
     QString m_pendingFail;                  // awaria zrodla czeka na zamkniecie pliku nagrania
+    bool m_pendingRetry = true;             // czy po tej awarii ponawiac start
+    QElapsedTimer m_sourceClock;            // czas od udanego startu zrodla
+    int m_fastFails = 0;                    // awarie z rzedu krotko po starcie (petla restartow)
+    QString m_inputText;
     bool m_signalSeen = false;              // zrodlo sieciowe podalo sygnal przynajmniej raz od startu kanalu
     int m_recLosses = 0;                    // zaniki sygnalu w trakcie biezacego nagrania
     qint64 m_recLostMs = 0;

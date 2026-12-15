@@ -20,11 +20,12 @@ namespace {
 // Obraz 16:9 wpisany w dostepne miejsce, z nakladkami jak na kaflu (format, czas nagrania, nazwa).
 class BigView : public QWidget {
 public:
-    BigView(Channel* ch, int number, QWidget* parent) : QWidget(parent), m_ch(ch), m_number(number) {
+    BigView(ChannelManager* mgr, Channel* ch, int number, QWidget* parent) : QWidget(parent), m_mgr(mgr), m_ch(ch), m_number(number) {
         setAttribute(Qt::WA_OpaquePaintEvent);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         connect(ch, &Channel::frameChanged, this, qOverload<>(&QWidget::update));
         connect(ch, &Channel::changed, this, qOverload<>(&QWidget::update));
+        connect(mgr, &ChannelManager::formatViewChanged, this, qOverload<>(&QWidget::update));
     }
 
 protected:
@@ -47,15 +48,21 @@ protected:
             p.fillRect(vid, QColor(0, 0, 0, 158));
             p.setPen(Qt::white);
             p.setFont(Theme::font(22, QFont::Bold, 1));
-            p.drawText(vid, Qt::AlignCenter, st == ChannelState::Error ? T("ERROR")
-                                           : st == ChannelState::Idle ? (m_ch->inputOff() ? T("INPUT OFF") : T("NO SIGNAL")) : T("RECONNECTING"));
+            const QString head = st == ChannelState::Error ? T("ERROR")
+                               : st == ChannelState::Idle ? (m_ch->inputOff() ? T("INPUT OFF") : T("NO SIGNAL")) : m_ch->lostText();
+            if (m_ch->signalLost() && m_ch->isDeckLink() && st != ChannelState::Error) {
+                QRect box(0, 0, p.fontMetrics().horizontalAdvance(head) + 40, p.fontMetrics().height() + 16);
+                box.moveCenter(vid.center());
+                p.fillRect(box, Theme::red);
+            }
+            p.drawText(vid, Qt::AlignCenter, head);
         }
         // ramka stanu - te same kolory co na kaflu
         QColor frame = Theme::idle;
         if (st == ChannelState::Recording || st == ChannelState::Reconnecting || st == ChannelState::Error ||
             st == ChannelState::Finalizing) frame = Theme::red;
         else if (st == ChannelState::Paused) frame = Theme::amber;
-        else if (st == ChannelState::Preview) frame = Theme::green;
+        else if (st == ChannelState::Preview) frame = !m_ch->signalLost() ? Theme::green : m_ch->isDeckLink() ? Theme::red : Theme::amber;
         p.setPen(QPen(frame, 4, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
         p.setBrush(Qt::NoBrush);
         p.drawRect(QRectF(vid).adjusted(2, 2, -2, -2));
@@ -63,7 +70,7 @@ protected:
         const QColor chip(0, 0, 0, 178);
         // format (lewy gorny rog)
         p.setFont(Theme::font(13, QFont::Bold, 0.3));
-        const QString fmt = m_ch->formatText();
+        const QString fmt = m_ch->formatLabel(m_mgr->showInputFormat());
         const QRect fr(vid.left() + 16, vid.top() + 16, p.fontMetrics().horizontalAdvance(fmt) + 18, 24);
         p.fillRect(fr, chip);
         p.setPen(Qt::white);
@@ -113,6 +120,7 @@ protected:
     }
 
 private:
+    ChannelManager* m_mgr;
     QPointer<Channel> m_ch;
     int m_number;
 };
@@ -139,7 +147,7 @@ PreviewDialog::PreviewDialog(ChannelManager* mgr, Channel* ch, int number, QWidg
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(0);
-    v->addWidget(new BigView(ch, number, this), 1);
+    v->addWidget(new BigView(mgr, ch, number, this), 1);
     // pasek pod obrazem: przyciski transportu tego kanalu, obok mierniki audio
     auto* bar = new QWidget(this);
     bar->setAttribute(Qt::WA_StyledBackground);

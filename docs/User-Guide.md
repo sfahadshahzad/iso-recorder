@@ -1,11 +1,12 @@
 # ISO Recorder — User guide
 
-Version 4.1.
+Version 4.2.
 
 ## Contents
 
 - [Quick start](#quick-start)
 - [Views and the window](#views-and-the-window)
+- [Input and recording format (IN / REC)](#input-and-recording-format-in--rec)
 - [Inputs](#inputs)
 - [Recording and encoding](#recording-and-encoding)
 - [Timecode and markers](#timecode-and-markers)
@@ -57,6 +58,22 @@ The **View** buttons in the header switch between five layouts:
   **Recordings** button (opens the recording folders) and the ☰ menu (lists, language, disks, settings, event log,
   diagnostics).
 
+## Input and recording format (IN / REC)
+
+The label in the top-left corner of every picture shows one of two formats:
+
+- **REC** — the format the channel records, set on the Input tab. This is the default.
+- **IN** — the format that arrives from the source. `IN —` means that there is no signal or the format is not known yet.
+
+**Click the label to switch.** All channels change together, and the program remembers the choice. Hover over the label to
+see both formats at once. In the list view, click the text in the **Video format** column. The full-size preview shows
+the same label, but it is switched on the tile or in the list.
+
+![The same channel with the REC label and with the IN label; click the label to switch](screens/in-rec.png)
+
+Interlaced signals are shown with the number of fields: `1080i50` is 25 frames per second. With stream copy the file keeps
+the format of the source, so both labels show the same.
+
 ## Inputs
 
 | Input | Notes |
@@ -75,6 +92,10 @@ Every channel has its own video format (720p, 1080p, 2160p and other aspect rati
 (23.976, 24, 25, 29.97, 30, 50, 59.94, 60 fps). Scaling runs on the graphics card (Direct3D 11) when it can.
 4K needs much more from the encoder: test the number of channels on your computer before a production. **Reconnect source** restarts a device that hangs. Up to **16 channels**, each an
 independent pipeline.
+
+**DeckLink without a signal.** The card then delivers a black picture, so a recording goes on, in the same file. The
+channel shows a red **NO SIGNAL**, the event log notes when the signal was lost and when it came back, and the `.json`
+sidecar of the recording counts the losses. *Tested with a simulated card only.*
 
 ## Recording and encoding
 
@@ -271,7 +292,10 @@ network only.
 
 - **Signal loss** on a network source, selectable per channel: keep recording (last frame, then black), pause until the
   signal returns, or start a new file part. The source reconnects by itself.
-- A failed local source is restarted and the recording resumes in a new file.
+- A failed local source is restarted after 5, 10, 20, then every 30 seconds, and the recording resumes in a new file. If the
+  source keeps failing shortly after it starts, the recording waits until it has run for 5 seconds.
+- A DeckLink signal whose pixel format does not match stops the channel with a message instead of restarting it: check the
+  signal, then press **Reconnect source**.
 - A failure of one channel does not stop the others.
 - Recordings interrupted by a program or power failure are found at the next start and the interrupted MKV part is
   rewritten with its duration and index.

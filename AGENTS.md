@@ -265,6 +265,7 @@ sesji (`m_autoNames`). Pierwszy człon to krótka nazwa typu (Screen / Window / 
 | `tests\recovery_test.ps1` | odzyskiwanie po zabiciu programu w trakcie nagrania: MKV / TS / MP4 |
 | `tests\dir2_test.ps1` | druga lokalizacja: zapis podwójny, awaria drugiego folderu, folder zapasowy |
 | `tests\update_test.ps1` | informacja o nowej wersji: lista wydań z pliku, tryby, brak sieci |
+| `tests\signal_test.ps1` | udawana karta DeckLink (`--fake-deck`): zanik sygnału, zły format pikseli, pętla restartów, klik w etykietę formatu |
 | `tests\ltc_test.ps1` | timecode z LTC: samokontrola; z VB-CABLE nagrania z LTC, pauza, przesunięcie, brak sygnału |
 | `tests\decklink_test.ps1` | wejścia DeckLink bez karty: odczyt właściwości, wybór wejścia, zapis listy |
 | `tests\codec_test.ps1` | kodeki H.264 / H.265 / AV1 / ProRes w MKV / TS / MP4 / MOV, split i pauza, ProRes 1080p |
@@ -312,6 +313,20 @@ scripts/                build.ps1, run.ps1, package.ps1
 - Etap 3: `output.ltcOffset` na kanal (zakladka Output), `pauses[].ltcAtResume`. `timecode.start` to polozenie 0 nagrania (MOV moze zaczynac sie klatke pozniej) - nie zmieniac na pierwsza klatke: psuje markery i wspolny timecode grupy (`markers_test`).
 - Test: `tests\ltc_test.ps1`. Niesprawdzone: sprzetowy generator, NDI, SRT, stream copy.
 - Splash 4.1: `ISO_Recorder_4.1_splash.png` (= `res/splash.png`).
+
+## Sygnal wejscia i etykieta IN / REC (4.2)
+
+- `Channel::pollSource()` co 1 s: `pollSignal()` (siec: fallbackswitch; DeckLink: wlasciwosc `signal`) i `refreshInputText()`
+  (capsy elementu `vin`, w kopii strumienia `vraw`, w zegarze `gen`). Nowe zrodlo musi miec element o nazwie `vin`.
+- Wybor IN / REC: `ChannelManager::showInputFormat` (wspolny, zapis tylko przy `persistence`). Etykieta: `Channel::formatLabel`.
+- Petla restartow: `m_fastFails` (awaria < 15 s od startu, tylko zrodla lokalne) wydluza przerwy; od drugiej z rzedu nagrywanie
+  wraca po 5 s pracy zrodla. `sourceFailed(text, false)` = bez ponawiania. Jedna awaria daje 2 komunikaty na szynie - drugi
+  jest pomijany (`!m_pipeline`), inaczej wlaczalby ponawianie.
+- Argumenty: `--fake-deck`, `--fake-deck-loss S P`, `--deck-error-at S`, `--deck-error-every S`, `--deck-error-text`,
+  `--show-input`, `--click-format S`.
+- Niesprawdzone: prawdziwa karta DeckLink.
+- Znane, takze przed 4.2: przy 8 kanalach 1080i skalowanych na Intel UHD 630 okno czasem zawisa w `BitBlt` Windows
+  (ok. 1 na 12 uruchomien testowych; z `ISOREC_NO_GPU=1` nie wystapilo w jednej probie). Przyczyna nieznana.
 
 ## Nowe wersje (4.2)
 

@@ -10,6 +10,18 @@ Version numbers: 0.1, 0.2, … (version plan: `instrukcja_koncowa.md`, chapter 6
 - The program asks GitHub in the background at most once a day, never while recording or within five minutes of a scheduled start.
   Without internet it stays silent. **Settings → New versions**: stable versions (default), also test versions, or off.
 - Test: `tests\update_test.ps1`.
+- **IN / REC format label**: click the format on any channel to switch all channels between the recording format
+  (`REC 720p25`) and the format that arrives from the source (`IN 1080i50`). Hover over it to see both. It works in the
+  tile and list views for every input type, and the choice is remembered.
+- **DeckLink: no-signal alarm.** A card without a signal delivers a black picture instead of an error, so a recording
+  could run on black unnoticed. The channel now shows a red **NO SIGNAL**, the event log records the loss and the return,
+  and the `.json` sidecar counts them (`signalLosses`, `signalLostMs`). The recording itself continues in the same file.
+- **No more endless restart loop.** A local source that fails shortly after every start was restarted every 5 seconds,
+  with a new short file each time. The pauses now grow (5, 10, 20, then 30 s), and after repeated failures recording
+  resumes only once the source has run for 5 seconds. A DeckLink pixel-format mismatch, which a restart cannot fix, stops
+  the channel with a message; **Reconnect source** starts it again.
+- Test: `tests\signal_test.ps1`, with a simulated card. **The DeckLink alarm and the pixel-format stop are not checked on a
+  real card.**
 
 ## 4.1
 

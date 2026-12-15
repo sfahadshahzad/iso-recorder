@@ -7,7 +7,9 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QHelpEvent>
 #include <QPainter>
+#include <QToolTip>
 
 #include "ChannelTile.h"
 #include "PreviewDialog.h"
@@ -22,7 +24,7 @@ const int kBtnW[4] = {38, 30, 44, 46};
 const int HeaderH = 34;
 
 QString stateText(const Channel* ch) {
-    if (ch->signalLost() && ch->state() != ChannelState::Error) return T("RECONNECTING");
+    if (ch->signalLost() && ch->state() != ChannelState::Error) return ch->lostText();
     switch (ch->state()) {
     case ChannelState::Recording: return QStringLiteral("REC");
     case ChannelState::Paused: return T("PAUSED");
@@ -35,6 +37,7 @@ QString stateText(const Channel* ch) {
 }
 
 QColor stateColor(const Channel* ch) {
+    if (ch->signalLost() && ch->isDeckLink()) return Theme::red;
     switch (ch->state()) {
     case ChannelState::Recording: case ChannelState::Finalizing: case ChannelState::Error: return Theme::red;
     case ChannelState::Paused: return Theme::amber;
@@ -197,7 +200,7 @@ ListColumns ListColumns::forWidth(int w, int thumbW) {
     c.rate = c.live - 56;
     c.time = c.rate - 92;
     c.state = c.time - 104;
-    c.format = c.state - 88;
+    c.format = c.state - 112;
     const int flex = qMax(120, c.format - c.name);
     c.source = c.name + flex / 2;
     return c;
@@ -304,6 +307,7 @@ ChannelRow::ChannelRow(ChannelManager* mgr, Channel* ch, int number, QWidget* pa
     connect(ch, &Channel::levelsChanged, this, qOverload<>(&QWidget::update));
     connect(ch, &Channel::changed, this, qOverload<>(&QWidget::update));
     connect(mgr, &ChannelManager::activeChanged, this, qOverload<>(&QWidget::update));
+    connect(mgr, &ChannelManager::formatViewChanged, this, qOverload<>(&QWidget::update));
 }
 
 QRect ChannelRow::buttonRect(const ListColumns& c, int i) const {
@@ -359,7 +363,7 @@ void ChannelRow::paintEvent(QPaintEvent*) {
 
     text(c.name, c.source, m_ch->config().name, active ? QColor(Qt::white) : Theme::t1, Theme::font(13, active ? QFont::Bold : QFont::DemiBold));
     text(c.source, c.format, m_ch->sourceText(), Theme::t2, Theme::font(11));
-    text(c.format, c.state, m_ch->formatText(), Theme::t2, Theme::font(11));
+    text(c.format, c.state, m_ch->formatLabel(m_mgr->showInputFormat()), Theme::t2, Theme::font(11));
     // stan: kropka + napis
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(Qt::NoPen);
@@ -417,6 +421,22 @@ void ChannelRow::paintEvent(QPaintEvent*) {
     p.drawText(QRect(c.close, 0, 24, height()), Qt::AlignCenter, QStringLiteral("✕"));
 }
 
+QRect ChannelRow::formatRect(const ListColumns& c) const {
+    const int w = QFontMetrics(Theme::font(11)).horizontalAdvance(m_ch->formatLabel(m_mgr->showInputFormat()));
+    return QRect(c.format, height() / 2 - 11, qMin(w + 4, c.state - c.format - 8), 22);
+}
+
+bool ChannelRow::event(QEvent* e) {
+    if (e->type() == QEvent::ToolTip) {
+        auto* he = static_cast<QHelpEvent*>(e);
+        const QRect area = formatRect(ListColumns::forWidth(width(), thumbWidthFor(height())));
+        if (area.contains(he->pos())) QToolTip::showText(he->globalPos(), ChannelTile::formatTip(m_ch), this, area);
+        else QToolTip::hideText();
+        return true;
+    }
+    return QWidget::event(e);
+}
+
 void ChannelRow::mousePressEvent(QMouseEvent* e) {
     if (e->button() != Qt::LeftButton) return;
     const QPoint pt = e->position().toPoint();
@@ -433,6 +453,10 @@ void ChannelRow::mousePressEvent(QMouseEvent* e) {
     }
     if (pt.x() >= c.meter - 4 && pt.x() < c.meter + 22) {       // sluchawki = odsluch kanalu
         m_mgr->setMonitored(m_ch);
+        return;
+    }
+    if (formatRect(c).contains(pt)) {           // etykieta formatu: nagranie / wejscie, na wszystkich kanalach
+        m_mgr->setShowInputFormat(!m_mgr->showInputFormat());
         return;
     }
     if (pt.x() < c.num || (e->modifiers() & Qt::ControlModifier)) {
@@ -468,7 +492,9 @@ void ChannelRow::mouseDoubleClickEvent(QMouseEvent* e) {
     m_pressed = false;
     const int x = e->position().toPoint().x();
     const ListColumns c = ListColumns::forWidth(width(), thumbWidthFor(height()));
-    if (x >= c.thumb && x < c.name) {                 // miniatura = duzy podglad
+    if (formatRect(c).contains(e->position().toPoint())) {      // szybkie drugie klikniecie to kolejne przelaczenie
+        m_mgr->setShowInputFormat(!m_mgr->showInputFormat());
+    } else if (x >= c.thumb && x < c.name) {                 // miniatura = duzy podglad
         PreviewDialog::open(m_mgr, m_ch, m_number, window());
     } else if (x >= c.name && x < c.source) {         // nazwa = zmiana nazwy
         bool ok = false;

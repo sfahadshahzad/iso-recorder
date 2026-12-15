@@ -26,6 +26,9 @@ void setSplitFolderTemplate(const QString& tmpl);
 // Zmiana nazwy kanalu o domyslnej nazwie po zmianie zrodla: "ask" (pytaj), "always", "never".
 QString renameOnSource();
 void setRenameOnSource(const QString& mode);
+// Etykieta formatu na kanalach: false = format nagrania (REC), true = format odbierany ze zrodla (IN).
+bool showInputFormat();
+void setShowInputFormat(bool on);
 // Zdalne sterowanie (OSC po UDP, MIDI). Domyslnie wylaczone.
 struct RemoteConfig {
     bool osc = false;

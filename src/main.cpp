@@ -356,6 +356,7 @@ int main(int argc, char* argv[]) {
             const int at = int(args.indexOf(QLatin1String(name)));
             return at >= 0 && at + 1 < args.size() ? args.at(at + 1) : QString();
         };
+        if (args.contains(QStringLiteral("--fake-deck"))) Channel::setFakeDeck(true);      // wejscie DeckLink bez karty: obraz testowy 1080i50
         if (argAfter("--input") == QLatin1String("window")) {
             for (Channel* c : manager.channels()) {
                 InputConfig in = c->config().in;
@@ -501,6 +502,41 @@ int main(int argc, char* argv[]) {
             QTimer::singleShot(at * 1000, &manager, [&manager] {
                 if (manager.count() > 0) manager.channels().first()->breakMirrorForTest();
             });
+        // --show-input: etykiety pokazuja format wejscia;  --click-format S: po S sekundach klikniecie w etykiete kanalu 1
+        // --fake-deck-loss S P: po S sekundach sygnal "karty" zanika na P sekund (P = 0: do konca);  --deck-error-at S [tekst]
+        if (args.contains(QStringLiteral("--show-input"))) manager.setShowInputFormat(true);
+        if (const int at = argAfter("--click-format").toInt(); at > 0)
+            QTimer::singleShot(at * 1000, &manager, [&w, &manager] {
+                for (ChannelTile* t : w->findChildren<ChannelTile*>()) {
+                    if (manager.count() == 0 || t->channel() != manager.channels().first() || !t->isVisible()) continue;
+                    Channel* before = manager.active();
+                    const bool selected = t->channel()->isSelected();
+                    const QPointF pt = t->formatRect().center();
+                    for (QEvent::Type type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+                        QMouseEvent e(type, pt, t->mapToGlobal(pt), Qt::LeftButton, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+                        QApplication::sendEvent(t, &e);
+                    }
+                    const QByteArray line = QStringLiteral("click: input=%1 selection-kept=%2\n").arg(manager.showInputFormat() ? 1 : 0)
+                        .arg(manager.active() == before && t->channel()->isSelected() == selected ? 1 : 0).toUtf8();
+                    fwrite(line.constData(), 1, size_t(line.size()), stdout);
+                    fflush(stdout);
+                }
+            });
+        if (const int la = int(args.indexOf(QStringLiteral("--fake-deck-loss"))); la >= 0 && la + 2 < args.size()) {
+            const int from = args.at(la + 1).toInt(), len = args.at(la + 2).toInt();
+            QTimer::singleShot(from * 1000, &manager, [] { Channel::setFakeDeck(false); });
+            if (len > 0) QTimer::singleShot((from + len) * 1000, &manager, [] { Channel::setFakeDeck(true); });
+        }
+        // blad zrodla kanalu 1; z --deck-error-every S powtarzany co S sekund (petla restartow)
+        auto deckError = [&manager, text = argAfter("--deck-error-text")] {
+            if (manager.count() > 0) manager.channels().first()->failSourceForTest(text.isEmpty() ? QStringLiteral("Invalid pixel format in captured frame") : text);
+        };
+        if (const int at = argAfter("--deck-error-at").toInt(); at > 0) QTimer::singleShot(at * 1000, &manager, deckError);
+        if (const int every = argAfter("--deck-error-every").toInt(); every > 0) {
+            auto* t = new QTimer(&manager);
+            QObject::connect(t, &QTimer::timeout, &manager, deckError);
+            t->start(every * 1000);
+        }
         if (const QStringList wh = argAfter("--size").split(QLatin1Char('x')); wh.size() == 2 && wh.at(0).toInt() > 0 && wh.at(1).toInt() > 0)
             for (Channel* c : manager.channels()) c->setFormat(wh.at(0).toInt(), wh.at(1).toInt());      // --size 1920x1080
         if (const int fps = argAfter("--fps").toInt(); fps > 0)
