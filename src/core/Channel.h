@@ -265,7 +265,8 @@ private:
     static GstPadProbeReturn onStopBlock(GstPad* pad, GstPadProbeInfo* info, gpointer user);
     void setState(ChannelState s, const QString& error = {});
     void restart();
-    void sourceFailed(const QString& text);     // awaria zrodla: kanal w stan bledu + ponawianie startu
+    void sourceFailed(const QString& text, bool retry = true);   // awaria zrodla: kanal w stan bledu (+ ponowianie startu)
+    void sourceFormatConflict();              // konflikt formatu pikseli DeckLink: koniec bez ponawiania, komunikat dzialajacy
     void scheduleRetry();
     void applyGain();
     void abandonPipeline();
@@ -303,6 +304,7 @@ private:
     int m_retryCount = 0;
     bool m_autoRecord = false;              // po udanym restarcie wznowic nagrywanie
     QString m_pendingFail;                  // awaria zrodla czeka na zamkniecie pliku nagrania
+    bool m_pendingFailConflict = false;     // konflikt formatu DeckLink: po zamknieciu pliku nie ponawiac startu
     bool m_signalSeen = false;              // zrodlo sieciowe podalo sygnal przynajmniej raz od startu kanalu
     int m_recLosses = 0;                    // zaniki sygnalu w trakcie biezacego nagrania
     qint64 m_recLostMs = 0;

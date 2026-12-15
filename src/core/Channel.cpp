@@ -163,6 +163,7 @@ void Channel::reconnect() {
     emit notice(T("%1: reconnecting the source").arg(m_cfg.name));
     m_retry.stop();
     m_retryCount = 0;
+    m_pendingFailConflict = false;
     m_autoRecord = false;
     m_wantPreview = false;
     stopPreview();
@@ -383,6 +384,15 @@ void Channel::setSelected(bool on) {
 }
 
 QString Channel::formatText() const {
+    // Kanał DeckLink: pokazuje stan sygnalu karty (tak jak zakladka Input) zamiast ustawien wyjsciowych.
+    // Brak odczytu na zywo (kanal zatrzymany lub jeszcze startuje): wtedy to co ustawiono w polu Tryb,
+    // a tryb "auto" - zachowanie jak dotad (format z ustawien domyslnych / Output).
+    if (m_cfg.in.type == QLatin1String("decklink")) {
+        const QString st = decklinkStatus();   // "rozmiar × rozmiar · klatkaz i/p · format pikseli"; pusto poniżej PAUSED
+        if (!st.isEmpty()) return st;
+        if (!m_cfg.in.deckMode.isEmpty() && m_cfg.in.deckMode != QLatin1String("auto"))
+            return m_cfg.in.deckMode;
+    }
     if (m_cfg.width * 9 == m_cfg.height * 16) return QStringLiteral("%1p%2").arg(m_cfg.height).arg(FrameRate::label(m_cfg.fps));
     return QStringLiteral("%1×%2p%3").arg(m_cfg.width).arg(m_cfg.height).arg(FrameRate::label(m_cfg.fps));
 }
@@ -466,7 +476,8 @@ void Channel::setState(ChannelState s, const QString& error) {
 
 // Awaria zrodla (blad, koniec strumienia): kanal przechodzi w stan bledu i sam probuje wystartowac ponownie -
 // po 5, 10, 20, a potem co 30 s. Jesli w chwili awarii nagrywal, po udanym starcie nagrywanie rusza od nowa.
-void Channel::sourceFailed(const QString& text) {
+// retry=false: bez ponawiania (tylko konflikty formatu DeckLink - samej zmiany ustawienia nie da sie wyjsc).
+void Channel::sourceFailed(const QString& text, bool retry) {
     // Najpierw poprawne zamkniecie pliku: zrodlo juz nie nadaje, wiec galaz zapisu mozna odpiac i zakonczyc (EOS)
     // wprost z tego watku. Dalszy ciag (stan bledu, ponawianie) nastapi po zamknieciu pliku - albo po 3 s.
     // Kolejny blad zrodla w trakcie zamykania pliku po poprzednim: plik ma sie zamknac do konca (albo po 3 s limitu).
@@ -488,12 +499,21 @@ void Channel::sourceFailed(const QString& text) {
         return;
     }
     m_pendingFail.clear();
+    m_pendingFailConflict = false;
     const bool wasRecording = isRecording();
     stopPreview();
     m_autoRecord = m_autoRecord || wasRecording;
     setState(ChannelState::Error, text);
     emit notice(T("%1: source error — %2").arg(m_cfg.name, text));
-    scheduleRetry();
+    if (retry) scheduleRetry();
+}
+
+// Konflikt formatu pikseli DeckLink (plugin odrzaca klatke "Invalid pixel format in captured frame"): zadne ponowienie
+// z tymi samymi ustawienami nie pomoze. Kanal zatrzymuje sie z komunikatem dzialajacym zamiast wieszkowac "probujemy
+// polaczyc na nowo". Zmiana któregokolwiek pola DeckLink (setInput) albo przycisk Połącz ponownie restartuje kanal od nowa.
+void Channel::sourceFormatConflict() {
+    m_pendingFailConflict = true;           // gdyby awaria przyszla w trakcie zamykania pliku - po nim nie ponawiac
+    sourceFailed(T("DeckLink signal does not match the selected pixel format — change the field or leave it on Auto"), false);
 }
 
 void Channel::scheduleRetry() {
@@ -515,6 +535,7 @@ void Channel::restart() {
     m_wantPreview = false;
     m_retry.stop();
     m_retryCount = 0;
+    m_pendingFailConflict = false;
     m_autoRecord = false;
     stopPreview();
     if (was) startPreview();
@@ -1988,7 +2009,12 @@ void Channel::finishRecording(bool clean, const QString& reason) {
     emit recordingFinished(file, clean);
     if (!m_pendingFail.isEmpty()) {         // plik zamkniety - teraz wlasciwa obsluga awarii zrodla
         const QString text = m_pendingFail;
-        QTimer::singleShot(0, this, [this, text] { if (!m_pendingFail.isEmpty()) sourceFailed(text); });
+        const bool conflict = m_pendingFailConflict;
+        QTimer::singleShot(0, this, [this, text, conflict] {
+            if (m_pendingFail.isEmpty()) return;
+            sourceFailed(text, !conflict);      // konflikt formatu: bez ponawiania startu
+            m_pendingFailConflict = false;
+        });
     }
 }
 
@@ -2396,6 +2422,10 @@ GstBusSyncReply Channel::onBus(GstBus*, GstMessage* msg, gpointer user) {
         const QString text = err ? QString::fromUtf8(err->message) : T("pipeline error");
         g_clear_error(&err);
         g_free(dbg);
+        // DeckLink: gdy wybrany format pikseli nie pasuje do sygnalu na wejsciu, plugin odrzuca kazda klatke
+        // ("Invalid pixel format in captured frame") i pipeline padnie; ponawianie z tymi samymi ustawienami
+        // nigdy sie nie powiedzie - komunikat dzialajacy zamiast nieskonczonej probby laczenia.
+        const bool formatConflict = !text.isEmpty() && text.contains(QLatin1String("Invalid pixel format"));
         // Blad wewnatrz galezi nagrywania konczy tylko nagranie - podglad kanalu zostaje.
         GstElement* rec = self->m_recBinShared.load();
         const bool inRecording = rec && GST_MESSAGE_SRC(msg) &&
@@ -2410,7 +2440,7 @@ GstBusSyncReply Channel::onBus(GstBus*, GstMessage* msg, gpointer user) {
         const bool inLive = live && GST_MESSAGE_SRC(msg) && gst_object_has_as_ancestor(GST_MESSAGE_SRC(msg), GST_OBJECT(live));
         const int liveSerial = self->m_liveSerial.load();
         const int gen = self->m_gen.load();
-        QMetaObject::invokeMethod(self, [self, text, inRecording, inMirror, inLive, liveSerial, gen] {
+        QMetaObject::invokeMethod(self, [self, text, formatConflict, inRecording, inMirror, inLive, liveSerial, gen] {
             if (gen != self->m_gen.load()) return;      // komunikat ze starego pipeline'u
             if (inMirror) {
                 self->mirrorError(text);
@@ -2420,7 +2450,8 @@ GstBusSyncReply Channel::onBus(GstBus*, GstMessage* msg, gpointer user) {
                 // tylko dla biezacego podpiecia; komunikaty z galezi odpietej przez uzytkownika sa pomijane
                 if (liveSerial == self->m_liveSerial.load() && self->liveOn()) self->liveError(text);
             } else {
-                self->sourceFailed(text);
+                if (formatConflict) self->sourceFormatConflict();   // terminalny: bez ponawiania
+                else self->sourceFailed(text);
             }
         }, Qt::QueuedConnection);
         break;

@@ -13,6 +13,10 @@ Version numbers: 0.1, 0.2, … (version plan: `instrukcja_koncowa.md`, chapter 6
 - The mode list covers the SD, HD, 2K, UHD, DCI and 8K input modes of the GStreamer decklink plugin. Setting any of the
   fields restarts the channel, so they are locked while recording. With a fixed mode, *Auto* pixel format means 8-bit
   YUV (the plugin keeps the default format).
+- Fixes found while testing on a real card: when a manually chosen pixel format does not match the incoming signal, the
+  decklink plugin rejects every frame and the channel used to keep restarting it in a loop ("reconnecting the source").
+  It now stops with an actionable message instead — change the field or leave it on *Auto*, then press Reconnect. The
+  **Format** column of the channel list also shows the live DeckLink signal state, like the Input tab does.
 - Test: `tests\decklink_test.ps1` (no card: the field names are checked against the plugin's enumerations, the list
   save/load and unknown values falling back to *Auto*). **Not checked on a real DeckLink card, and the audio connection
   and channel options are untested on hardware.**
