@@ -4,27 +4,18 @@ Version numbers: 0.1, 0.2, … (version plan: `instrukcja_koncowa.md`, chapter 6
 
 ## 4.2
 
-- **New-version notice that stays out of the way**: a blue dot on the ☰ menu button. The menu then starts with
-  *Version … is available* (opens the release page in the browser) and *Skip this version*; **About** shows it too. No
-  pop-ups, and nothing is downloaded or installed.
-- The program asks GitHub in the background at most once a day, never while recording or within five minutes of a scheduled start.
-  Without internet it stays silent. **Settings → New versions**: stable versions (default), also test versions, or off.
-- Test: `tests\update_test.ps1`.
-- **IN / REC format label**: click the format on any channel to switch all channels between the recording format
-  (`REC 720p25`) and the format that arrives from the source (`IN 1080i50`). Hover over it to see both. It works in the
-  tile and list views for every input type, and the choice is remembered.
-- **DeckLink: no-signal alarm.** A card without a signal delivers a black picture instead of an error, so a recording
-  could run on black unnoticed. The channel now shows a red **NO SIGNAL**, the event log records the loss and the return,
-  and the `.json` sidecar counts them (`signalLosses`, `signalLostMs`). The recording itself continues in the same file.
-- **No more endless restart loop.** A local source that fails shortly after every start was restarted every 5 seconds,
-  with a new short file each time. The pauses now grow (5, 10, 20, then 30 s), and after repeated failures recording
-  resumes only once the source has run for 5 seconds. A DeckLink pixel-format mismatch, which a restart cannot fix, stops
-  the channel with a message; **Reconnect source** starts it again.
-- Test: `tests\signal_test.ps1`, with a simulated card. **The DeckLink alarm and the pixel-format stop are not checked on a
-  real card.**
-- Known issue, also in earlier versions: on integrated Intel graphics, many 1080i inputs at once can load the graphics driver so much that the program window
-  stops responding; during a stress test the whole computer froze once. The cause is not confirmed. If this happens, set the environment
-  variable `ISOREC_NO_GPU=1` before starting the program: pictures are then scaled on the CPU. Test your number of channels before a production.
+- **DeckLink input: the card's fields in the inspector.** **DeckLink mode**, **DeckLink connection**,
+  **DeckLink pixel format**, **DeckLink audio input** and **DeckLink audio channels** can be set by hand, or left on
+  **Auto** (the default) so the card detects the incoming signal. All values are kept in the channel list and in the
+  session, so a saved list opens the same input settings; lists from older versions open with every field on *Auto*.
+- **Live DeckLink signal state** under the fields: *No signal*, or the picture the card receives — size, frame rate and
+  pixel format (for example `1920 × 1080 · 25i · UYVY`) — refreshed every second while the channel runs.
+- The mode list covers the SD, HD, 2K, UHD, DCI and 8K input modes of the GStreamer decklink plugin. Setting any of the
+  fields restarts the channel, so they are locked while recording. With a fixed mode, *Auto* pixel format means 8-bit
+  YUV (the plugin keeps the default format).
+- Test: `tests\decklink_test.ps1` (no card: the field names are checked against the plugin's enumerations, the list
+  save/load and unknown values falling back to *Auto*). **Not checked on a real DeckLink card, and the audio connection
+  and channel options are untested on hardware.**
 
 ## 4.1
 

@@ -36,28 +36,6 @@
 
 namespace {
 std::atomic<int> g_abandoned{0};
-int g_fakeDeck = -1;                    // test: -1 = prawdziwa karta, 0 = brak sygnalu, 1 = sygnal (watek GUI)
-constexpr int kStableMs = 15000;        // po tylu ms pracy zrodlo uchodzi za dzialajace
-constexpr int kResumeMs = 5000;         // w petli awarii nagrywanie wraca dopiero po tylu ms pracy zrodla
-constexpr int kDeckGraceMs = 3000;      // karta potrzebuje chwili na pierwsza klatke i wykrycie trybu
-
-// Format obrazu jak na etykietach: "1080p25", "1080i50" (przeplot: liczba pol), "1024×768p25".
-QString videoFormatText(const GstCaps* caps) {
-    const GstStructure* s = caps && gst_caps_get_size(caps) > 0 ? gst_caps_get_structure(caps, 0) : nullptr;
-    int w = 0, h = 0, num = 0, den = 0;
-    if (!s || !gst_structure_get_int(s, "width", &w) || !gst_structure_get_int(s, "height", &h) || w <= 0 || h <= 0) return {};
-    const gchar* mode = gst_structure_get_string(s, "interlace-mode");
-    const bool interlaced = mode && g_strcmp0(mode, "progressive") != 0;
-    QString text = w * 9 == h * 16 ? QString::number(h) : QStringLiteral("%1×%2").arg(w).arg(h);
-    if (gst_structure_get_fraction(s, "framerate", &num, &den) && num > 0 && den > 0) {
-        const double rate = double(num) / den * (interlaced ? 2 : 1);
-        QString r = QString::number(rate, 'f', 2);
-        while (r.endsWith(QLatin1Char('0'))) r.chop(1);
-        if (r.endsWith(QLatin1Char('.'))) r.chop(1);
-        text += (interlaced ? QLatin1Char('i') : QLatin1Char('p')) + r;
-    }
-    return text;
-}
 
 // Zmiana stanu z limitem czasu. Sterowniki urzadzen (np. wirtualna kamera bez zrodla) potrafia zablokowac zmiane stanu
 // na zawsze; wykonana wprost w watku okna zawiesilaby caly program. Zmiana idzie wiec w watku pomocniczym, a watek okna
@@ -128,9 +106,7 @@ Channel::Channel(const ChannelConfig& cfg, QObject* parent) : QObject(parent), m
         if (m_state != ChannelState::Preview) return;      // nieudany start sam zaplanowal kolejna probe
         emit notice(T("%1: source restarted").arg(m_cfg.name));
         m_retryCount = 0;
-        // zrodlo, ktore pada raz za razem tuz po starcie, tworzyloby przy kazdej probie nowy, krotki plik:
-        // nagrywanie wraca wtedy dopiero po kResumeMs pracy zrodla (pollSource)
-        if (m_autoRecord && !copyMode() && m_fastFails <= 1) {
+        if (m_autoRecord && !copyMode()) {
             m_autoRecord = false;
             emit autoRecordRequested();
         }
@@ -187,7 +163,6 @@ void Channel::reconnect() {
     emit notice(T("%1: reconnecting the source").arg(m_cfg.name));
     m_retry.stop();
     m_retryCount = 0;
-    m_fastFails = 0;
     m_autoRecord = false;
     m_wantPreview = false;
     stopPreview();
@@ -408,40 +383,17 @@ void Channel::setSelected(bool on) {
 }
 
 QString Channel::formatText() const {
+    // Kanał DeckLink: pokazuje stan sygnalu karty (tak jak zakladka Input) zamiast ustawien wyjsciowych.
+    // Brak odczytu na zywo (kanal zatrzymany lub jeszcze startuje): wtedy to co ustawiono w polu Tryb,
+    // a tryb "auto" - zachowanie jak dotad (format z ustawien domyslnych / Output).
+    if (m_cfg.in.type == QLatin1String("decklink")) {
+        const QString st = decklinkStatus();   // "rozmiar × rozmiar · klatkaz i/p · format pikseli"; pusto poniżej PAUSED
+        if (!st.isEmpty()) return st;
+        if (!m_cfg.in.deckMode.isEmpty() && m_cfg.in.deckMode != QLatin1String("auto"))
+            return m_cfg.in.deckMode;
+    }
     if (m_cfg.width * 9 == m_cfg.height * 16) return QStringLiteral("%1p%2").arg(m_cfg.height).arg(FrameRate::label(m_cfg.fps));
     return QStringLiteral("%1×%2p%3").arg(m_cfg.width).arg(m_cfg.height).arg(FrameRate::label(m_cfg.fps));
-}
-
-// Kopia strumienia zapisuje obraz tak, jak przyszedl, wiec formatem nagrania jest wtedy format wejscia.
-QString Channel::formatLabel(bool input) const {
-    if (input) return QStringLiteral("IN ") + (m_inputText.isEmpty() ? QStringLiteral("—") : m_inputText);
-    return QStringLiteral("REC ") + (copyMode() && !m_inputText.isEmpty() ? m_inputText : formatText());
-}
-
-QString Channel::lostText() const { return isDeckLink() ? T("NO SIGNAL") : T("RECONNECTING"); }
-
-// Format obrazu na wyjsciu zrodla, przed skalowaniem do formatu kanalu: element "vin", w kopii strumienia "vraw",
-// w generatorze zegara "gen". Odczyt samych capsow, raz na sekunde.
-void Channel::refreshInputText() {
-    QString text;
-    if (m_pipeline && !m_signalLost) {
-        for (const char* name : {"vin", "vraw", "gen"}) {
-            GstElement* el = gst_bin_get_by_name(GST_BIN(m_pipeline), name);
-            if (!el) continue;
-            if (GstPad* pad = gst_element_get_static_pad(el, "src")) {
-                if (GstCaps* caps = gst_pad_get_current_caps(pad)) {
-                    text = videoFormatText(caps);
-                    gst_caps_unref(caps);
-                }
-                gst_object_unref(pad);
-            }
-            gst_object_unref(el);
-            break;
-        }
-    }
-    if (text == m_inputText) return;
-    m_inputText = text;
-    emit changed();
 }
 
 // Adres z pola ustawien -> URI zrodla. SRT: sam port = ten komputer czeka na nadawce (listener).
@@ -472,6 +424,49 @@ QString Channel::sourceText() const {
     return T("Test generator");
 }
 
+// Karta DeckLink: "signal" mowi, czy wejscie ma sygnal, a capsy zrodla - co wykryla karta (rozmiar, klatkaz, format
+// pikseli, takze przy mode/connection/video-format = auto). Odczyt tylko wlasciwosci i capsow, wiec nie zmienia stanu
+// potoku; uzywany przez zakladke Input.
+QString Channel::decklinkStatus() const {
+    if (m_cfg.in.type != QLatin1String("decklink") || !m_pipeline) return QString();
+    // kanal zatrzymany albo jeszcze nie uruchomiony: "signal" nie mowi wtedy nic o wejsciu karty
+    GstState state = GST_STATE_NULL;
+    gst_element_get_state(m_pipeline, &state, nullptr, 0);
+    if (state < GST_STATE_PAUSED) return QString();
+    GstElement* src = gst_bin_get_by_name(GST_BIN(m_pipeline), "dvsrc");
+    if (!src) return QString();
+    gboolean hasSignal = FALSE;
+    g_object_get(src, "signal", &hasSignal, nullptr);
+    QString text;
+    if (!hasSignal) {
+        text = T("No signal");
+    } else if (GstPad* pad = gst_element_get_static_pad(src, "src")) {
+        if (GstCaps* caps = gst_pad_get_current_caps(pad)) {
+            const GstStructure* s = gst_caps_get_structure(caps, 0);
+            int w = 0, h = 0, num = 0, den = 0;
+            gst_structure_get_int(s, "width", &w);
+            gst_structure_get_int(s, "height", &h);
+            gst_structure_get_fraction(s, "framerate", &num, &den);
+            if (w > 0 && h > 0) {
+                text = QStringLiteral("%1 × %2").arg(w).arg(h);
+                if (num > 0 && den > 0) {
+                    const double rate = double(num) / den;
+                    const bool interlaced = g_strcmp0(gst_structure_get_string(s, "interlace-mode"), "interleaved") == 0;
+                    text += QStringLiteral(" · %1%2").arg(QString::number(rate, 'f', rate == qRound(rate) ? 0 : 2),
+                                                          interlaced ? QStringLiteral("i") : QStringLiteral("p"));
+                }
+                // format pikseli wykryty przez karte (UYVY, v210, ARGB, ...)
+                if (const gchar* format = gst_structure_get_string(s, "format"))
+                    text += QStringLiteral(" · %1").arg(QString::fromLatin1(format));
+            }
+            gst_caps_unref(caps);
+        }
+        gst_object_unref(pad);
+    }
+    gst_object_unref(src);
+    return text.isEmpty() ? T("Signal detected") : text;
+}
+
 void Channel::setState(ChannelState s, const QString& error) {
     m_state = s;
     m_error = error;
@@ -480,16 +475,14 @@ void Channel::setState(ChannelState s, const QString& error) {
 
 // Awaria zrodla (blad, koniec strumienia): kanal przechodzi w stan bledu i sam probuje wystartowac ponownie -
 // po 5, 10, 20, a potem co 30 s. Jesli w chwili awarii nagrywal, po udanym starcie nagrywanie rusza od nowa.
-// Zrodlo lokalne, ktore pada krotko po kazdym starcie, tez dostaje coraz dluzsze przerwy (m_fastFails).
-void Channel::sourceFailed(const QString& text, bool retry) {
+void Channel::sourceFailed(const QString& text) {
     // Najpierw poprawne zamkniecie pliku: zrodlo juz nie nadaje, wiec galaz zapisu mozna odpiac i zakonczyc (EOS)
     // wprost z tego watku. Dalszy ciag (stan bledu, ponawianie) nastapi po zamknieciu pliku - albo po 3 s.
     // Kolejny blad zrodla w trakcie zamykania pliku po poprzednim: plik ma sie zamknac do konca (albo po 3 s limitu).
     if (m_recBin && m_state == ChannelState::Finalizing && !m_pendingFail.isEmpty()) return;
     if (m_recBin && (m_state == ChannelState::Recording || m_state == ChannelState::Paused) && m_pendingFail.isEmpty()) {
         m_pendingFail = text;
-        m_pendingRetry = retry;
-        m_autoRecord = retry;
+        m_autoRecord = true;
         m_stopPoll.stop();
         setState(ChannelState::Finalizing);
         for (GstPad* pad : {m_teeVideo, m_teeAudio}) {
@@ -504,36 +497,17 @@ void Channel::sourceFailed(const QString& text, bool retry) {
         return;
     }
     m_pendingFail.clear();
-    // Jedna awaria daje zwykle kilka komunikatow (wtyczka, potem klasa bazowa zrodla); liczy sie pierwszy. Bez tego
-    // drugi wlaczalby ponawianie takze po bledzie, ktorego ponawianie nie usunie.
-    if (!m_pipeline) return;
     const bool wasRecording = isRecording();
-    if (!m_cfg.in.isNetwork()) m_fastFails = m_sourceClock.isValid() && m_sourceClock.elapsed() < kStableMs ? m_fastFails + 1 : 0;
     stopPreview();
-    m_autoRecord = retry && (m_autoRecord || wasRecording);
+    m_autoRecord = m_autoRecord || wasRecording;
     setState(ChannelState::Error, text);
     emit notice(T("%1: source error — %2").arg(m_cfg.name, text));
-    if (retry) scheduleRetry();
-    else m_retry.stop();
-}
-
-void Channel::setFakeDeck(bool signal) { g_fakeDeck = signal ? 1 : 0; }
-
-// Dwa komunikaty, jak z prawdziwej wtyczki: wlasny i ogolny z klasy bazowej.
-void Channel::failSourceForTest(const QString& text) {
-    GstElement* src = m_pipeline ? gst_bin_get_by_name(GST_BIN(m_pipeline), "vin") : nullptr;
-    if (!src) return;
-    for (const QByteArray& t : {text.toUtf8(), QByteArray("Internal data stream error.")}) {
-        GError* err = g_error_new_literal(GST_STREAM_ERROR, GST_STREAM_ERROR_FAILED, t.constData());
-        gst_element_post_message(src, gst_message_new_error(GST_OBJECT(src), err, nullptr));
-        g_error_free(err);
-    }
-    gst_object_unref(src);
+    scheduleRetry();
 }
 
 void Channel::scheduleRetry() {
     static const int delays[] = {5, 10, 20, 30};
-    m_retry.start(delays[qBound(0, qMax(m_retryCount, m_fastFails - 1), 3)] * 1000);
+    m_retry.start(delays[qMin(m_retryCount, 3)] * 1000);
 }
 
 void Channel::applyGain() {
@@ -550,7 +524,6 @@ void Channel::restart() {
     m_wantPreview = false;
     m_retry.stop();
     m_retryCount = 0;
-    m_fastFails = 0;
     m_autoRecord = false;
     stopPreview();
     if (was) startPreview();
@@ -575,7 +548,7 @@ QString Channel::sourceDescription() const {
         const bool whep = m_cfg.in.type == QLatin1String("whep");
         return QStringLiteral("fallbacksrc name=fs timeout=%4 restart-timeout=%5 retry-timeout=86400000000000 "
                               "enable-dummy=true immediate-fallback=true restart-on-eos=true "
-                              "fs. ! queue name=vin ! %1 ! videorate ! video/x-raw,framerate=%2 ! tee name=tv "
+                              "fs. ! queue ! %1 ! videorate ! video/x-raw,framerate=%2 ! tee name=tv "
                               "fs. ! queue ! audioconvert ! audioresample%3 ! audio/x-raw,rate=48000,channels=2 ")
             .arg(scale, fps, gain)
             .arg(QStringLiteral("2000000000"))                                     // przejscie na obraz zastepczy po 2 s ciszy
@@ -597,35 +570,36 @@ QString Channel::sourceDescription() const {
         // dalsza czesc pipeline'u (takze nagrywanie) nie widzi przerwy.
         return QStringLiteral("fallbacksrc name=fs uri=%1 timeout=2000000000 restart-timeout=3000000000 retry-timeout=86400000000000 "
                               "enable-dummy=true immediate-fallback=true "
-                              "fs. ! queue name=vin ! %2 ! videorate ! video/x-raw,framerate=%3 ! tee name=tv "
+                              "fs. ! queue ! %2 ! videorate ! video/x-raw,framerate=%3 ! tee name=tv "
                               "fs. ! queue ! audioconvert ! audioresample%4 ! audio/x-raw,rate=48000,channels=2 ")
             .arg(quoted(networkUri()), scale, fps, gain);
     }
     if (m_cfg.in.type == QLatin1String("decklink")) {
-        // Karta Blackmagic DeckLink: tryb obrazu wykrywany automatycznie, obraz z przeplotem jest rozplatany,
-        // dzwiek pochodzi z tego samego wejscia karty (osadzony w HDMI / SDI).
-        if (g_fakeDeck >= 0)
-            return QStringLiteral("videotestsrc name=vin is-live=true ! video/x-raw,format=UYVY,width=1920,height=1080,framerate=25/1,"
-                                  "interlace-mode=interleaved ! queue ! deinterlace mode=auto ! %1 ! videorate "
-                                  "! video/x-raw,framerate=%2 ! tee name=tv audiotestsrc is-live=true volume=0.1 ! audioconvert "
-                                  "! audioresample%3 ! audio/x-raw,rate=48000,channels=2 ")
-                .arg(scale, fps, gain);
+        // Karta Blackmagic DeckLink: tryb obrazu, zlacze i format pikseli wykrywane automatycznie (auto) albo wybrane
+        // w zakladce Input; obraz z przeplotem jest rozplatany, dzwiek pochodzi z tego samego wejscia karty.
+        // Nieznane wartosci (recznie edytowana lista kanalow) wracaja do "auto" i nie trafiaja do opisu potoku.
         const QString input = Devices::deckSelector(Devices::decklinks(), m_cfg.in.deckId, m_cfg.in.deckName, m_cfg.in.deckIndex);
-        return QStringLiteral("decklinkvideosrc name=vin %1 mode=auto connection=auto ! queue ! deinterlace mode=auto "
-                              "! %2 ! videorate ! video/x-raw,framerate=%3 ! tee name=tv "
-                              "decklinkaudiosrc %1 ! queue ! audioconvert ! audioresample%4 "
-                              "! audio/x-raw,rate=48000,channels=2 ")
-            .arg(input, scale, fps, gain);
+        const QString mode = Devices::deckField(Devices::deckModes(), m_cfg.in.deckMode);
+        const QString connection = Devices::deckField(Devices::deckConnections(), m_cfg.in.deckConnection);
+        const QString videoFormat = Devices::deckField(Devices::deckVideoFormats(), m_cfg.in.deckVideoFormat);
+        const QString channels = Devices::deckField(Devices::deckAudioChannels(), m_cfg.in.deckAudioChannels);
+        const QString audioConnection = Devices::deckField(Devices::deckAudioConnections(), m_cfg.in.deckAudioConnection);
+        return QStringLiteral("decklinkvideosrc name=dvsrc %1 mode=%2 connection=%3 video-format=%4 "
+                              "! queue ! deinterlace mode=auto "
+                              "! %5 ! videorate ! video/x-raw,framerate=%6 ! tee name=tv "
+                              "decklinkaudiosrc name=dasrc %1 channels=%7 connection=%8 "
+                              "! queue ! audioconvert ! audioresample%9 ! audio/x-raw,rate=48000,channels=2 ")
+            .arg(input, mode, connection, videoFormat, scale, fps, channels, audioConnection, gain);
     }
     QString video;
     if (m_cfg.in.type == QLatin1String("screen")) {
-        video = QStringLiteral("d3d11screencapturesrc name=vin monitor-index=%1 show-cursor=true ! capsfilter caps=\"video/x-raw(memory:D3D11Memory),framerate=%2\" ! %3")
+        video = QStringLiteral("d3d11screencapturesrc monitor-index=%1 show-cursor=true ! capsfilter caps=\"video/x-raw(memory:D3D11Memory),framerate=%2\" ! %3")
                     .arg(m_cfg.in.screenIndex).arg(fps, Scaler::fromD3D11(size));
     } else if (m_cfg.in.type == QLatin1String("window")) {
         // pojedyncze okno: Windows Graphics Capture; uchwyt jest szukany po tytule przy kazdym starcie kanalu
         const quint64 hwnd = Devices::findWindow(m_cfg.in.windowTitle);
         if (!hwnd) return {};
-        video = QStringLiteral("d3d11screencapturesrc name=vin capture-api=wgc window-handle=%1 show-cursor=true "
+        video = QStringLiteral("d3d11screencapturesrc capture-api=wgc window-handle=%1 show-cursor=true "
                                "! capsfilter caps=\"video/x-raw(memory:D3D11Memory),framerate=%2\" "
                                "! %3 ! videorate ! video/x-raw,framerate=%2")
                     .arg(hwnd).arg(fps, Scaler::fromD3D11(size));
@@ -640,7 +614,7 @@ QString Channel::sourceDescription() const {
                 fields += QStringLiteral(",framerate=%1/%2").arg(rate.at(0).toInt()).arg(rate.at(1).toInt());
             mode = QStringLiteral(" ! capsfilter caps=\"video/x-raw,%1;image/jpeg,%1\"").arg(fields);
         }
-        video = QStringLiteral("mfvideosrc name=vin %1%2 ! decodebin ! %3 ! videorate ! video/x-raw,framerate=%4")
+        video = QStringLiteral("mfvideosrc %1%2 ! decodebin ! %3 ! videorate ! video/x-raw,framerate=%4")
                     .arg(m_cfg.in.cameraPath.isEmpty() ? QString() : QStringLiteral("device-path=") + quoted(m_cfg.in.cameraPath), mode, scale, fps);
     } else if (m_cfg.pattern >= ClockDigital) {
         // zegar: klatki rysuje program i podaje przez appsrc; videorate wyrownuje odstepy
@@ -649,7 +623,7 @@ QString Channel::sourceDescription() const {
                                "! videorate ! videoconvert ! video/x-raw,%4,framerate=%3")
                     .arg(m_cfg.width).arg(m_cfg.height).arg(fps, size);
     } else {
-        video = QStringLiteral("videotestsrc name=vin is-live=true pattern=%1 ! video/x-raw,%2,framerate=%3").arg(m_cfg.pattern).arg(size, fps);
+        video = QStringLiteral("videotestsrc is-live=true pattern=%1 ! video/x-raw,%2,framerate=%3").arg(m_cfg.pattern).arg(size, fps);
     }
     QString audio;
     if (m_cfg.in.audioType == QLatin1String("loopback") || m_cfg.in.audioType == QLatin1String("device")) {
@@ -1071,8 +1045,6 @@ void Channel::startPreview() {
     }
     m_signalLost = false;
     m_signalSeen = false;
-    m_inputText.clear();
-    m_sourceClock.start();
     if (m_cfg.in.type == QLatin1String("test") && m_cfg.pattern >= ClockDigital) {
         pushClockFrame();
         m_clockTimer.start(qMax(10, int(1000 / FrameRate::value(m_cfg.fps))));
@@ -1541,11 +1513,6 @@ bool Channel::startRecording(const QString& session, int index) {
     m_recStartClock = 0;
     m_recLosses = 0;
     m_recLostMs = 0;
-    m_autoRecord = false;               // nagrywanie juz ruszylo - nie wznawiaj go drugi raz po STOP
-    if (isDeckLink() && m_signalLost) { // start bez sygnalu: w pliku jest czern, opis nagrania ma o tym mowic
-        m_recLosses = 1;
-        m_lostClock.start();
-    }
     {
         std::lock_guard<std::mutex> lock(m_pause.mutex);
         m_pause.phase = PauseState::Run;
@@ -2030,45 +1997,13 @@ void Channel::finishRecording(bool clean, const QString& reason) {
     emit recordingFinished(file, clean);
     if (!m_pendingFail.isEmpty()) {         // plik zamkniety - teraz wlasciwa obsluga awarii zrodla
         const QString text = m_pendingFail;
-        const bool retry = m_pendingRetry;
-        QTimer::singleShot(0, this, [this, text, retry] { if (!m_pendingFail.isEmpty()) sourceFailed(text, retry); });
+        QTimer::singleShot(0, this, [this, text] { if (!m_pendingFail.isEmpty()) sourceFailed(text); });
     }
 }
 
+// Stan zrodla sieciowego. Do pierwszego sygnalu po starcie kanalu to "laczenie", potem kazda przerwa to zanik sygnalu.
 void Channel::pollSource() {
-    pollSignal();               // moze zatrzymac kanal (kopia strumienia bez sygnalu)
-    refreshInputText();
-    if (!m_pipeline || m_cfg.in.isNetwork()) return;
-    const qint64 up = m_sourceClock.elapsed();
-    if (up > kStableMs) m_fastFails = 0;
-    if (m_autoRecord && up > kResumeMs && m_state == ChannelState::Preview) {     // wznowienie odlozone w petli awarii
-        m_autoRecord = false;
-        emit autoRecordRequested();
-    }
-}
-
-// Wejscie karty. Przy braku sygnalu wtyczka nie zglasza bledu, tylko podaje czarny obraz - nagranie trwa, wiec jedyna
-// wskazowka jest wlasciwosc "signal".
-bool Channel::deckSignal() const {
-    if (g_fakeDeck >= 0) return g_fakeDeck == 1;
-    gboolean signal = TRUE;
-    if (GstElement* src = gst_bin_get_by_name(GST_BIN(m_pipeline), "vin")) {
-        if (g_object_class_find_property(G_OBJECT_GET_CLASS(src), "signal")) g_object_get(src, "signal", &signal, nullptr);
-        gst_object_unref(src);
-    }
-    return signal;
-}
-
-// Stan zrodla sieciowego i karty DeckLink. Do pierwszego sygnalu po starcie kanalu to "laczenie", potem kazda przerwa
-// to zanik sygnalu.
-void Channel::pollSignal() {
-    if (!m_pipeline) return;
-    if (isDeckLink()) {
-        const bool signal = deckSignal();
-        if (signal || m_signalSeen || m_sourceClock.elapsed() > kDeckGraceMs) setSignalLost(!signal);
-        return;
-    }
-    if (!m_cfg.in.isNetwork()) return;
+    if (!m_pipeline || !m_cfg.in.isNetwork()) return;
     if (copyMode()) {
         // Kopia strumienia: sygnal jest, gdy ze zrodla ida klatki. Zanik (4 s bez klatek) zamyka plik i restartuje kanal;
         // po ponownym polaczeniu nagrywanie rusza od nowa (nowy plik) - w przerwie nic sie nie zapisuje.
@@ -2137,21 +2072,13 @@ void Channel::pollSignal() {
     gst_iterator_free(it);
     gst_object_unref(fs);
     if (switches == 0) lost = true;     // zrodlo jeszcze sie nie zbudowalo
-    setSignalLost(lost);
-}
-
-void Channel::setSignalLost(bool lost) {
     const bool seenBefore = m_signalSeen;       // pierwszy sygnal po starcie kanalu to nie "powrot"
     if (!lost) m_signalSeen = true;
     if (lost == m_signalLost) return;
     m_signalLost = lost;
     if (lost) {
         m_lostClock.start();
-        if (isDeckLink()) {
-            if (isRecording()) ++m_recLosses;
-            emit notice((isRecording() ? T("%1: no input signal — the recording continues with a black picture")
-                                       : T("%1: no input signal")).arg(m_cfg.name));
-        } else if (m_signalSeen) {
+        if (m_signalSeen) {
             if (isRecording()) ++m_recLosses;
             emit notice(T("%1: signal lost — reconnecting").arg(m_cfg.name));
             // reakcja "pauza": nagranie stoi do powrotu sygnalu
@@ -2166,7 +2093,7 @@ void Channel::setSignalLost(bool lost) {
         emit notice((seenBefore ? T("%1: signal restored") : T("%1: connected to the source")).arg(m_cfg.name));
         if (m_autoPaused && m_state == ChannelState::Paused) {
             resumeRecording();
-        } else if (m_cfg.in.isNetwork() && m_cfg.in.lossPolicy == QLatin1String("split") && m_state == ChannelState::Recording && seenBefore) {
+        } else if (m_cfg.in.lossPolicy == QLatin1String("split") && m_state == ChannelState::Recording && seenBefore) {
             split();                    // reakcja "nowa czesc": material po powrocie trafia do osobnego pliku
         }
         m_autoPaused = false;
@@ -2501,9 +2428,6 @@ GstBusSyncReply Channel::onBus(GstBus*, GstMessage* msg, gpointer user) {
             } else if (inLive) {
                 // tylko dla biezacego podpiecia; komunikaty z galezi odpietej przez uzytkownika sa pomijane
                 if (liveSerial == self->m_liveSerial.load() && self->liveOn()) self->liveError(text);
-            } else if (self->isDeckLink() && text.contains(QLatin1String("Invalid pixel format"))) {
-                // Karta podaje inny format pikseli, niz oczekuje wtyczka: kazda klatka jest odrzucana, takze po restarcie.
-                self->sourceFailed(T("the card delivers a pixel format that does not match — check the signal, then press Reconnect source"), false);
             } else {
                 self->sourceFailed(text);
             }

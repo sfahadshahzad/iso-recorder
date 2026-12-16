@@ -6,9 +6,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
-#include <QHelpEvent>
 #include <QPainter>
-#include <QToolTip>
 
 #include "PreviewDialog.h"
 #include "Theme.h"
@@ -27,7 +25,6 @@ ChannelTile::ChannelTile(ChannelManager* mgr, Channel* ch, int number, QWidget* 
     connect(ch, &Channel::levelsChanged, this, qOverload<>(&QWidget::update));
     connect(ch, &Channel::changed, this, qOverload<>(&QWidget::update));
     connect(mgr, &ChannelManager::activeChanged, this, qOverload<>(&QWidget::update));
-    connect(mgr, &ChannelManager::formatViewChanged, this, qOverload<>(&QWidget::update));
 }
 
 // Wysokosc kafla dla danej szerokosci: kadr wideo jest zawsze 16:9.
@@ -45,8 +42,6 @@ ChannelTile::Rects ChannelTile::rects() const {
     r.vid = QRect(in.left(), in.top(), in.width(), in.height() - StripH);
     r.strip = QRect(in.left(), r.vid.bottom() + 1, in.width(), StripH);
     r.selBox = QRect(in.left() + 8, in.top() + 8, 18, 18);
-    const int wf = QFontMetrics(Theme::font(10, QFont::Bold, 0.3)).horizontalAdvance(m_ch->formatLabel(m_mgr->showInputFormat()));
-    r.format = QRect(r.selBox.right() + 7, r.vid.top() + 9, wf + 12, 15);
     const QFontMetrics fm(Theme::font(10, QFont::Bold, 0.5));
     int x = in.left() + 4;
     for (int i = 0; i < 4; ++i) {
@@ -112,12 +107,8 @@ void ChannelTile::paintEvent(QPaintEvent*) {
         p.setPen(Qt::white);
         p.setFont(Theme::font(13, QFont::Bold, 1));
         const QString head = st == ChannelState::Error ? T("ERROR")
-                           : st == ChannelState::Idle ? (m_ch->inputOff() ? T("INPUT OFF") : T("NO SIGNAL")) : m_ch->lostText();
-        if (lost && m_ch->isDeckLink() && st != ChannelState::Error) {      // nagranie moze trwac z czarnym obrazem - alarm
-            QRect box(0, 0, p.fontMetrics().horizontalAdvance(head) + 24, p.fontMetrics().height() + 10);
-            box.moveCenter(r.vid.center());
-            p.fillRect(box, Theme::red);
-        }
+                           : st == ChannelState::Idle ? (m_ch->inputOff() ? T("INPUT OFF") : T("NO SIGNAL")) : T("RECONNECTING");
+        Q_UNUSED(lost);
         p.drawText(r.vid.adjusted(8, 0, -8, st == ChannelState::Error ? -16 : 0), Qt::AlignCenter, head);
         if (st == ChannelState::Error) {
             p.setFont(Theme::font(11));
@@ -132,7 +123,7 @@ void ChannelTile::paintEvent(QPaintEvent*) {
     if (st == ChannelState::Recording || st == ChannelState::Reconnecting || st == ChannelState::Error ||
         st == ChannelState::Finalizing) { frame = Theme::red; fw = 3; }
     else if (st == ChannelState::Paused) { frame = Theme::amber; fw = 3; }
-    else if (st == ChannelState::Preview) { frame = !lost ? Theme::green : m_ch->isDeckLink() ? Theme::red : Theme::amber; fw = 3; }
+    else if (st == ChannelState::Preview) { frame = Theme::green; fw = 3; }
     p.setPen(QPen(frame, fw, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
     p.setBrush(Qt::NoBrush);
     const double h = fw / 2.0;
@@ -153,8 +144,8 @@ void ChannelTile::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::Antialiasing, false);
     // format
     p.setFont(Theme::font(10, QFont::Bold, 0.3));
-    const QString fmt = m_ch->formatLabel(m_mgr->showInputFormat());
-    const QRect fr = r.format;
+    const QString fmt = m_ch->formatText();
+    const QRect fr(r.selBox.right() + 7, r.vid.top() + 9, p.fontMetrics().horizontalAdvance(fmt) + 12, 15);
     p.fillRect(fr, chip);
     p.setPen(Qt::white);
     p.drawText(fr, Qt::AlignCenter, fmt);
@@ -274,10 +265,6 @@ void ChannelTile::mousePressEvent(QMouseEvent* e) {
         m_mgr->setMonitored(m_ch);
         return;
     }
-    if (r.format.adjusted(0, -4, 0, 4).contains(pt)) {      // etykieta formatu: nagranie / wejscie, na wszystkich kanalach
-        m_mgr->setShowInputFormat(!m_mgr->showInputFormat());
-        return;
-    }
     if (r.selBox.adjusted(-5, -5, 5, 5).contains(pt) || (e->modifiers() & Qt::ControlModifier)) {
         m_ch->setSelected(!m_ch->isSelected());
         return;
@@ -311,10 +298,6 @@ void ChannelTile::mouseDoubleClickEvent(QMouseEvent* e) {
     const Rects r = rects();
     const QPoint pt = e->position().toPoint();
     m_pressed = false;
-    if (r.format.adjusted(0, -4, 0, 4).contains(pt)) {      // szybkie drugie klikniecie w etykiete to kolejne przelaczenie
-        if (e->button() == Qt::LeftButton) m_mgr->setShowInputFormat(!m_mgr->showInputFormat());
-        return;
-    }
     if (!r.label.contains(pt)) {        // dwuklik w obraz (poza polem zaznaczenia) = duzy podglad
         if (r.vid.contains(pt) && !r.selBox.adjusted(-5, -5, 5, 5).contains(pt) && e->button() == Qt::LeftButton &&
             !QRect(r.vid.right() - 8 - 17, r.vid.top() + 29, 18, 15).adjusted(-4, -4, 4, 4).contains(pt))
@@ -325,23 +308,6 @@ void ChannelTile::mouseDoubleClickEvent(QMouseEvent* e) {
     const QString name = QInputDialog::getText(this, T("Channel name"), T("Name:"),
                                                QLineEdit::Normal, m_ch->config().name, &ok);
     if (ok) m_ch->setName(name);
-}
-
-QString ChannelTile::formatTip(const Channel* ch) {
-    return T("Input: %1").arg(ch->inputText().isEmpty() ? QStringLiteral("—") : ch->inputText()) + QLatin1Char('\n') +
-           T("Recording: %1").arg(ch->formatLabel(false).mid(4)) + QLatin1Char('\n') +
-           T("Click: input (IN) or recording (REC) format on all channels");
-}
-
-bool ChannelTile::event(QEvent* e) {
-    if (e->type() == QEvent::ToolTip) {
-        auto* he = static_cast<QHelpEvent*>(e);
-        const QRect area = rects().format.adjusted(0, -4, 0, 4);
-        if (area.contains(he->pos())) QToolTip::showText(he->globalPos(), formatTip(m_ch), this, area);
-        else QToolTip::hideText();
-        return true;
-    }
-    return QWidget::event(e);
 }
 
 bool ChannelTile::confirmRemove(QWidget* parent, const QList<Channel*>& list) {

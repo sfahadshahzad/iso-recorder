@@ -58,10 +58,6 @@ public:
     Channel* monitored() const { return m_monitored; }
     void setMonitored(Channel* ch);         // nullptr = wylacz; ten sam kanal ponownie = wylacz
 
-    // Etykieta formatu wspolna dla wszystkich kanalow: format nagrania albo wejscia. Wybor zapamietany w ustawieniach.
-    bool showInputFormat() const { return m_showInput; }
-    void setShowInputFormat(bool on);
-
     // --- Sesja i lista kanalow (plik <sesja>.isorec.json) ---
     void setSession(const QString& name);
     QString listPath() const { return m_listPath; }
@@ -74,7 +70,7 @@ public:
     // Wczytanie / nowa lista przy trwajacych nagraniach: najpierw finalizacja plikow, potem zmiana listy.
     void replaceListWhenIdle(const QString& path);      // puste = nowa lista
     // Autozapis i pamiec ostatnich list; wylaczone w trybach testowych (--demo, --list).
-    void setPersistence(bool on);
+    void setPersistence(bool on) { m_persist = on; }
     bool persistence() const { return m_persist; }
     static QString autosavePath();
     // Nazwa magazynu ustawien. Zmienna srodowiskowa ISOREC_PROFILE daje osobny, izolowany profil (testy).
@@ -90,7 +86,6 @@ signals:
     void activeChanged();
     void selectionChanged();   // takze zmiana stanu ktoregokolwiek kanalu
     void statsChanged();       // co 1 s podczas nagrywania
-    void formatViewChanged();  // etykieta formatu: nagranie / wejscie
     void notice(const QString& text);
     void sessionChanged();     // nazwa sesji, plik listy, niezapisane zmiany, autozapis
 
@@ -112,7 +107,6 @@ private:
     bool m_dirty = false;
     bool m_loading = false;
     bool m_persist = false;
-    bool m_showInput = false;
     bool m_replacePending = false;
     QString m_replacePath;
     QTimer m_autosave;

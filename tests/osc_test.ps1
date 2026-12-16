@@ -6,7 +6,6 @@
 #   G. pakiet #bundle  H. nieznana sciezka nic nie psuje
 # Uzycie:  tests\osc_test.ps1 [-Exe sciezka] [-Port 18001]
 param([string]$Exe = '', [int]$Port = 18001)
-$version = [regex]::Match((Get-Content "$(Split-Path $PSScriptRoot)\CMakeLists.txt" -Raw), 'APP_VERSION_SHORT "([\d.]+)"').Groups[1].Value
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot
 if (-not $Exe) { $Exe = "$root\build\IsoRecorder.exe" }
@@ -60,7 +59,7 @@ function WaitFor($path, $want, [int]$sec = 8) {
 try {
     Start-Sleep -Seconds 4
     Send '/isorec/status'
-    Check 'F: /isorec/status zwraca pelny stan (wersja i liczba kanalow)' ((WaitFor '/isorec/channels' 4) -and $state['/isorec/version'] -eq $version) "wersja=$($state['/isorec/version']) kanalow=$($state['/isorec/channels'])"
+    Check 'F: /isorec/status zwraca pelny stan (wersja i liczba kanalow)' ((WaitFor '/isorec/channels' 4) -and $state['/isorec/version'] -eq '4.0') "wersja=$($state['/isorec/version']) kanalow=$($state['/isorec/channels'])"
     Check 'F: nazwa i stan kanalu 1' ($state['/isorec/ch/1/name'] -like 'TEST*' -and $state['/isorec/ch/1/state'] -eq 'PREVIEW') "$($state['/isorec/ch/1/name']) / $($state['/isorec/ch/1/state'])"
 
     # B. kanal

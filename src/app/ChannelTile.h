@@ -18,7 +18,6 @@ public:
     static int tileWidthForHeight(int h);
 
 protected:
-    bool event(QEvent*) override;
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
@@ -40,14 +39,12 @@ signals:      // przeciaganie kafla = zmiana kolejnosci; obsluguje je siatka
 public:
     // Pytanie przed usunieciem: zawsze dla wielu kanalow, dla jednego tylko gdy nagrywa.
     static bool confirmRemove(QWidget* parent, const QList<Channel*>& list);
-    static QString formatTip(const Channel* ch);     // dymek etykiety formatu (kafel i lista)
-    QRect formatRect() const { return rects().format; }
 
 protected:
 
 private:
     struct Rects {
-        QRect vid, strip, selBox, btn[4], grip, close, label, format;
+        QRect vid, strip, selBox, btn[4], grip, close, label;
         int srcLeft = 0;
     };
     Rects rects() const;

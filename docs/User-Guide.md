@@ -1,12 +1,11 @@
 # ISO Recorder — User guide
 
-Version 4.2.
+Version 4.1.
 
 ## Contents
 
 - [Quick start](#quick-start)
 - [Views and the window](#views-and-the-window)
-- [Input and recording format (IN / REC)](#input-and-recording-format-in--rec)
 - [Inputs](#inputs)
 - [Recording and encoding](#recording-and-encoding)
 - [Timecode and markers](#timecode-and-markers)
@@ -58,22 +57,6 @@ The **View** buttons in the header switch between five layouts:
   **Recordings** button (opens the recording folders) and the ☰ menu (lists, language, disks, settings, event log,
   diagnostics).
 
-## Input and recording format (IN / REC)
-
-The label in the top-left corner of every picture shows one of two formats:
-
-- **REC** — the format the channel records, set on the Input tab. This is the default.
-- **IN** — the format that arrives from the source. `IN —` means that there is no signal or the format is not known yet.
-
-**Click the label to switch.** All channels change together, and the program remembers the choice. Hover over the label to
-see both formats at once. In the list view, click the text in the **Video format** column. The full-size preview shows
-the same label, but it is switched on the tile or in the list.
-
-![The same channel with the REC label and with the IN label; click the label to switch](screens/in-rec.png)
-
-Interlaced signals are shown with the number of fields: `1080i50` is 25 frames per second. With stream copy the file keeps
-the format of the source, so both labels show the same.
-
 ## Inputs
 
 | Input | Notes |
@@ -82,20 +65,25 @@ the format of the source, so both labels show the same.
 | **RTSP** | UDP or TCP interleaved |
 | **NDI** | automatic source discovery; NDI and NDI\|HX. Needs NDI Tools or the NDI Runtime |
 | **WebRTC** | from a WHEP endpoint |
-| **Blackmagic DeckLink** | SDI / HDMI, video-mode detection, deinterlacing. Needs Desktop Video. On cards with several inputs every channel takes its own input (**Device**); close other programs that use it. *Not yet verified on hardware* |
+| **Blackmagic DeckLink** | SDI / HDMI, deinterlacing. **Auto** detects the input signal. Needs Desktop Video. On cards with several inputs every channel takes its own input (**Device**); close other programs that use it. *Not yet verified on hardware* |
 | **Camera** | UVC cameras and capture cards, selectable size and frame rate |
 | **Screen / window** | a whole screen or one window |
 | **Test generator** | bars, patterns, digital and analog clock, tone and ticks |
 | **None** | the channel stays in the list but is off |
 
+**DeckLink input.** Leave **DeckLink mode**, **DeckLink connection** and **DeckLink pixel format** on *Auto*: the card
+then reports the format it receives. Set them by hand only for cards that do not detect the input format (the mode is
+then fixed, and *Auto* pixel format means 8-bit YUV). **DeckLink signal** under the fields shows the state of the input,
+refreshed every second: *No signal*, or the detected picture size, frame rate and pixel format (for example
+`1920 × 1080 · 25i · UYVY`). Audio comes from the same card input: **DeckLink audio input** selects embedded SDI/HDMI,
+AES/EBU or analog sound, **DeckLink audio channels** how many channels the card delivers (the recording is 48 kHz stereo).
+In the pipeline the video mode, connection and pixel format are fixed at the start of a channel; changing them restarts
+the channel, so they are locked while recording.
+
 Every channel has its own video format (720p, 1080p, 2160p and other aspect ratios, letterboxed) and frame rate
 (23.976, 24, 25, 29.97, 30, 50, 59.94, 60 fps). Scaling runs on the graphics card (Direct3D 11) when it can.
 4K needs much more from the encoder: test the number of channels on your computer before a production. **Reconnect source** restarts a device that hangs. Up to **16 channels**, each an
 independent pipeline.
-
-**DeckLink without a signal.** The card then delivers a black picture, so a recording goes on, in the same file. The
-channel shows a red **NO SIGNAL**, the event log notes when the signal was lost and when it came back, and the `.json`
-sidecar of the recording counts the losses. *Tested with a simulated card only.*
 
 ## Recording and encoding
 
@@ -281,24 +269,13 @@ network only.
   recent lists are in the ☰ menu, the last one can be opened at startup, and an autosave is offered after a crash.
 - Click the session name in the header to rename the session; it is used in file names.
 - Interface languages: English, Polish, German, Spanish, Italian, French (☰ → Language).
-- **New versions**: a blue dot on the ☰ button means that a newer version is available. The first menu item opens its
-  release page in the browser, *Skip this version* removes the dot until the next release. Nothing is downloaded or
-  installed by itself. The program asks GitHub (`api.github.com`) at most once a day, never while recording, and sends no
-  data about you or your recordings; as with any web request, GitHub sees the IP address of the computer. Choose
-  stable versions, also test versions, or **Off** in **Settings → New versions**.
 - **Event log** with export, daily log files on disk, and **Diagnostics** listing the available components.
 
 ## Fault tolerance and crash recovery
 
 - **Signal loss** on a network source, selectable per channel: keep recording (last frame, then black), pause until the
   signal returns, or start a new file part. The source reconnects by itself.
-- A failed local source is restarted after 5, 10, 20, then every 30 seconds, and the recording resumes in a new file. If the
-  source keeps failing shortly after it starts, the recording waits until it has run for 5 seconds.
-- A DeckLink signal whose pixel format does not match stops the channel with a message instead of restarting it: check the
-  signal, then press **Reconnect source**.
+- A failed local source is restarted and the recording resumes in a new file.
 - A failure of one channel does not stop the others.
-- **Known issue.** On integrated Intel graphics, many 1080i inputs at once can load the graphics driver so much that the program window
-  stops responding; during a stress test the whole computer froze once. The cause is not confirmed. If this happens, set the environment
-  variable `ISOREC_NO_GPU=1` before starting the program: pictures are then scaled on the CPU. Test your number of channels before a production.
 - Recordings interrupted by a program or power failure are found at the next start and the interrupted MKV part is
   rewritten with its duration and index.

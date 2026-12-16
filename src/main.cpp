@@ -1,7 +1,6 @@
 #include <QApplication>
 #include <QIcon>
 #include <QFile>
-#include <QMenu>
 #include <QMessageBox>
 #include <QCheckBox>
 #include <QPushButton>
@@ -41,7 +40,6 @@
 #include "core/EventLog.h"
 #include "core/Lang.h"
 #include "core/Recovery.h"
-#include "core/UpdateChecker.h"
 #include "app/Splash.h"
 #include "media/Devices.h"
 #include "media/LtcReader.h"
@@ -91,10 +89,6 @@
 //   --sched-live          z --live: wyjscie na zywo w trybie "jak w harmonogramie"
 //   --sched-report        co sekunde na stdout: czas, stan kanalu 1, czy jego wyjscie na zywo nadaje
 //   --decklink-selftest   sprawdzenie odczytu i wyboru wejsc DeckLink bez karty (kod wyjscia = liczba bledow)
-//   --update-selftest     porownanie wersji i odczyt listy wydan (kod wyjscia = liczba bledow)
-//   --update-feed adres   lista wydan z tego adresu (np. file:///), sprawdzana od razu; uzywac z ISOREC_PROFILE
-//   --shot-menu plik, --shot-about plik   zrzut rozwinietego menu / okna About po 3 s i wyjscie
-//   --tab-updates         z --shot-settings: przewin do sekcji nowych wersji
 //   --ltc-selftest        dekoder LTC na sygnale z kodera libltc (kod wyjscia = liczba bledow)
 //   --tab-ltc             z --shot-settings: przewin do sekcji LTC
 //   --ltc-rec             z --ltc: nagrania biora timecode z LTC
@@ -134,14 +128,14 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
     const QStringList args = app.arguments();
     // Uruchomienie sterowane argumentami (zrzuty, testy) konczy sie samo - bez pytan o zapis listy.
-    for (const char* a : {"--screenshot", "--save-list", "--save-list-real", "--rec-test", "--shot-big", "--shot-disks", "--drag-test", "--shot-combo", "--shot-log", "--shot-settings", "--list-ndi", "--shot-rename", "--quit-after", "--recover", "--remote-selftest", "--keys-selftest", "--shot-menu", "--shot-about"})
+    for (const char* a : {"--screenshot", "--save-list", "--save-list-real", "--rec-test", "--shot-big", "--shot-disks", "--drag-test", "--shot-combo", "--shot-log", "--shot-settings", "--list-ndi", "--shot-rename", "--quit-after", "--recover", "--remote-selftest", "--keys-selftest"})
         if (args.contains(QLatin1String(a))) app.setProperty("automation", true);
 
     // Ekran powitalny: 2,5 s przy zwyklym uruchomieniu. Nie pojawia sie w trybach testowych i narzedziowych.
     // --shot-splash plik: zapisuje obraz ekranu powitalnego do pliku i konczy (sprawdzenie, ze zasob jest w programie).
     {
         bool plain = !app.property("automation").toBool() && !args.contains(QStringLiteral("--no-splash"));
-        for (const char* a : {"--demo", "--list", "--check-env", "--disk-test", "--sched-selftest", "--decklink-selftest", "--ltc-selftest", "--update-selftest", "--recover"})
+        for (const char* a : {"--demo", "--list", "--check-env", "--disk-test", "--sched-selftest", "--decklink-selftest", "--ltc-selftest", "--recover"})
             plain = plain && !args.contains(QLatin1String(a));
         const int shotAt = int(args.indexOf(QStringLiteral("--shot-splash")));
         const QImage image(QStringLiteral(":/splash.png"));
@@ -172,14 +166,6 @@ int main(int argc, char* argv[]) {
     if (args.contains(QStringLiteral("--sched-selftest"))) {
         int failed = 0;
         const QByteArray utf8 = Schedule::selfTest(&failed).toUtf8();
-        fwrite(utf8.constData(), 1, size_t(utf8.size()), stdout);
-        fflush(stdout);
-        return failed;
-    }
-
-    if (args.contains(QStringLiteral("--update-selftest"))) {
-        int failed = 0;
-        const QByteArray utf8 = UpdateChecker::selfTest(&failed).toUtf8();
         fwrite(utf8.constData(), 1, size_t(utf8.size()), stdout);
         fflush(stdout);
         return failed;
@@ -250,7 +236,6 @@ int main(int argc, char* argv[]) {
         // Zdalne sterowanie (OSC / MIDI): jedno na caly program, przezywa przebudowe okna przy zmianie jezyka.
         RemoteControl remote(&manager);
         QObject::connect(&remote, &RemoteControl::notice, &manager, [](const QString& text) { EventLog::add(text); });
-        UpdateChecker updates(&manager);         // przed oknem: menu pokazuje jego wynik
         std::unique_ptr<MainWindow> w;
         std::function<void()> makeWindow = [&] {
             MainWindow* old = w.release();
@@ -258,7 +243,6 @@ int main(int argc, char* argv[]) {
             remote.setWindow(w.get());
             w->setRemote(&remote);
             QObject::connect(w.get(), &MainWindow::settingsSaved, &remote, [&remote] { remote.apply(AppSettings::remoteConfig()); });
-            QObject::connect(w.get(), &MainWindow::settingsSaved, &updates, &UpdateChecker::settingsChanged);
             QObject::connect(w.get(), &MainWindow::languageRequested, &manager, [&](const QString& code) {
                 Lang::set(code);
                 settings.setValue(QStringLiteral("language"), Lang::current());
@@ -286,10 +270,6 @@ int main(int argc, char* argv[]) {
             EventLog::enableFile(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QLatin1Char('/') +
                                  ChannelManager::settingsOrg() + QStringLiteral("/logs"));
         EventLog::add(T("Program started — version %1").arg(QLatin1String(APP_VERSION)));
-        // testy nie lacza sie z siecia; --update-feed wlacza sprawdzanie jawnie
-        const int feedAt = int(args.indexOf(QStringLiteral("--update-feed")));
-        if (feedAt >= 0 && feedAt + 1 < args.size()) updates.start(args.at(feedAt + 1));
-        else if (!testMode && !app.property("automation").toBool()) updates.start();
         // Dziennik nagran w toku (odzyskiwanie po awarii): w trybach testowych tylko z osobnym profilem ustawien.
         Recovery::setEnabled(!testMode || !qEnvironmentVariableIsEmpty("ISOREC_PROFILE"));
         if (args.contains(QStringLiteral("--recover"))) {       // --recover: napraw przerwane nagrania bez pytania i wyjdz
@@ -356,7 +336,6 @@ int main(int argc, char* argv[]) {
             const int at = int(args.indexOf(QLatin1String(name)));
             return at >= 0 && at + 1 < args.size() ? args.at(at + 1) : QString();
         };
-        if (args.contains(QStringLiteral("--fake-deck"))) Channel::setFakeDeck(true);      // wejscie DeckLink bez karty: obraz testowy 1080i50
         if (argAfter("--input") == QLatin1String("window")) {
             for (Channel* c : manager.channels()) {
                 InputConfig in = c->config().in;
@@ -502,41 +481,6 @@ int main(int argc, char* argv[]) {
             QTimer::singleShot(at * 1000, &manager, [&manager] {
                 if (manager.count() > 0) manager.channels().first()->breakMirrorForTest();
             });
-        // --show-input: etykiety pokazuja format wejscia;  --click-format S: po S sekundach klikniecie w etykiete kanalu 1
-        // --fake-deck-loss S P: po S sekundach sygnal "karty" zanika na P sekund (P = 0: do konca);  --deck-error-at S [tekst]
-        if (args.contains(QStringLiteral("--show-input"))) manager.setShowInputFormat(true);
-        if (const int at = argAfter("--click-format").toInt(); at > 0)
-            QTimer::singleShot(at * 1000, &manager, [&w, &manager] {
-                for (ChannelTile* t : w->findChildren<ChannelTile*>()) {
-                    if (manager.count() == 0 || t->channel() != manager.channels().first() || !t->isVisible()) continue;
-                    Channel* before = manager.active();
-                    const bool selected = t->channel()->isSelected();
-                    const QPointF pt = t->formatRect().center();
-                    for (QEvent::Type type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
-                        QMouseEvent e(type, pt, t->mapToGlobal(pt), Qt::LeftButton, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
-                        QApplication::sendEvent(t, &e);
-                    }
-                    const QByteArray line = QStringLiteral("click: input=%1 selection-kept=%2\n").arg(manager.showInputFormat() ? 1 : 0)
-                        .arg(manager.active() == before && t->channel()->isSelected() == selected ? 1 : 0).toUtf8();
-                    fwrite(line.constData(), 1, size_t(line.size()), stdout);
-                    fflush(stdout);
-                }
-            });
-        if (const int la = int(args.indexOf(QStringLiteral("--fake-deck-loss"))); la >= 0 && la + 2 < args.size()) {
-            const int from = args.at(la + 1).toInt(), len = args.at(la + 2).toInt();
-            QTimer::singleShot(from * 1000, &manager, [] { Channel::setFakeDeck(false); });
-            if (len > 0) QTimer::singleShot((from + len) * 1000, &manager, [] { Channel::setFakeDeck(true); });
-        }
-        // blad zrodla kanalu 1; z --deck-error-every S powtarzany co S sekund (petla restartow)
-        auto deckError = [&manager, text = argAfter("--deck-error-text")] {
-            if (manager.count() > 0) manager.channels().first()->failSourceForTest(text.isEmpty() ? QStringLiteral("Invalid pixel format in captured frame") : text);
-        };
-        if (const int at = argAfter("--deck-error-at").toInt(); at > 0) QTimer::singleShot(at * 1000, &manager, deckError);
-        if (const int every = argAfter("--deck-error-every").toInt(); every > 0) {
-            auto* t = new QTimer(&manager);
-            QObject::connect(t, &QTimer::timeout, &manager, deckError);
-            t->start(every * 1000);
-        }
         if (const QStringList wh = argAfter("--size").split(QLatin1Char('x')); wh.size() == 2 && wh.at(0).toInt() > 0 && wh.at(1).toInt() > 0)
             for (Channel* c : manager.channels()) c->setFormat(wh.at(0).toInt(), wh.at(1).toInt());      // --size 1920x1080
         if (const int fps = argAfter("--fps").toInt(); fps > 0)
@@ -854,23 +798,6 @@ int main(int argc, char* argv[]) {
         if (const int px = argAfter("--tab-scroll").toInt(); px > 0)     // przewin zakladke inspektora o N pikseli (do zrzutow)
             QTimer::singleShot(2000, &manager, [&w, px] {
                 if (auto* sa = w->inspector()->findChild<QScrollArea*>()) sa->verticalScrollBar()->setValue(px);
-            });
-        if (const QString path = argAfter("--shot-menu"); !path.isEmpty())
-            QTimer::singleShot(3000, &manager, [&w, path] {
-                if (auto* menu = w->findChild<QMenu*>(QStringLiteral("mainMenu"))) {
-                    menu->ensurePolished();
-                    menu->adjustSize();
-                    menu->grab().save(path);
-                }
-                QApplication::quit();
-            });
-        if (const QString path = argAfter("--shot-about"); !path.isEmpty())
-            QTimer::singleShot(3000, &manager, [&w, path] {
-                QTimer::singleShot(600, qApp, [path] {
-                    if (QWidget* dlg = QApplication::activeModalWidget()) { dlg->grab().save(path); dlg->close(); }
-                    QApplication::quit();
-                });
-                if (auto* about = w->findChild<QAction*>(QStringLiteral("about"))) about->trigger();
             });
         const int shotAt = int(args.indexOf(QStringLiteral("--screenshot")));
         if (shotAt >= 0 && shotAt + 1 < args.size()) {

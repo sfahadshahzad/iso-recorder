@@ -20,7 +20,7 @@ const QString kRoot = QStringLiteral("/isorec");
 
 QString stateName(const Channel* c) {
     if (c->inputOff()) return QStringLiteral("OFF");
-    if (c->signalLost() && c->state() != ChannelState::Error) return c->isDeckLink() ? QStringLiteral("NO SIGNAL") : QStringLiteral("RECONNECTING");
+    if (c->signalLost() && c->state() != ChannelState::Error) return QStringLiteral("RECONNECTING");
     switch (c->state()) {
     case ChannelState::Recording: return QStringLiteral("REC");
     case ChannelState::Paused: return QStringLiteral("PAUSED");

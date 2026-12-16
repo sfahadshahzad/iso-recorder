@@ -10,13 +10,12 @@ post-production.
 
 ![ISO Recorder — the 2+8 multiview: two large pictures on top, eight small ones below](docs/screenshot.png)
 
-*The 2+8 multiview with recording, pause, NDI output and a second recording folder.*
+*The 2+8 multiview (new in 3.6) with recording, pause, NDI output and a second recording folder.*
 
 - **[Download — latest release](https://github.com/studiokrause/iso-recorder/releases/latest)**
 - **[Documentation — user guide](docs/User-Guide.md)**
   - [Quick start](docs/User-Guide.md#quick-start)
   - [Views: 2×2, 3×3, 4×4, 2+8, list](docs/User-Guide.md#views-and-the-window)
-  - [Input and recording format (IN / REC)](docs/User-Guide.md#input-and-recording-format-in--rec)
   - [Inputs](docs/User-Guide.md#inputs)
   - [Recording and encoding](docs/User-Guide.md#recording-and-encoding)
   - [Multiple recording locations](docs/User-Guide.md#multiple-recording-locations)
@@ -128,7 +127,8 @@ tab → list view.* Open a still below to look at it in full size.
 
 - **SRT** in caller or listener mode, **RTSP** (UDP or TCP interleaved), **NDI** with automatic source discovery
   (full NDI and NDI|HX), **WebRTC** from a WHEP endpoint.
-- **Blackmagic DeckLink** SDI / HDMI with automatic video-mode detection and deinterlacing
+- **Blackmagic DeckLink** SDI / HDMI with automatic video-mode detection (or a fixed mode, connection and pixel format
+  for cards that do not report the input format), the live signal state in the inspector and deinterlacing
   *(implemented, not yet verified on hardware)*.
 - **UVC cameras and capture cards** with selectable resolution and frame rate; **screen** and single-**window** capture.
 - Per-channel raster (720p to 2160p and other aspect ratios with letterboxing, scaled on the graphics card) and frame rate: 23.976 / 24 / 25 / 29.97 / 30 / 50 / 59.94 / 60 fps.
@@ -196,9 +196,7 @@ tab → list view.* Open a still below to look at it in full size.
 
 - **Signal loss** on a network source: keep recording with a slate (last frame, then black), pause, or start a new
   file part — selectable per channel. The source reconnects by itself.
-- **DeckLink without a signal**: a red NO SIGNAL on the channel, entries in the event log and in the sidecar; the recording
-  continues *(tested with a simulated card only)*.
-- A failed local source is restarted automatically, with growing pauses, and an interrupted recording resumes in a new file; a
+- A failed local source is restarted automatically and an interrupted recording resumes in a new file; a
   "Reconnect source" button handles devices that hang.
 - **Crash recovery**: recordings interrupted by a program or power failure are detected at the next start and the
   interrupted MKV part is rewritten with its duration and index.
@@ -221,12 +219,6 @@ tab → list view.* Open a still below to look at it in full size.
 - Multiview with tally-style borders, audio meters, recording time and live-output markers, in four grid layouts:
   **2×2**, **3×3**, **4×4** and **2+8** (two large pictures on top, eight small ones below; further channels follow in
   rows of four), plus the list view.
-- **IN / REC label**: click the format on a picture to switch all channels between the recording format and the format
-  that arrives from the source ([details](docs/User-Guide.md#input-and-recording-format-in--rec)).
-
-  ![The same channel with the REC label and with the IN label](docs/screens/in-rec.png)
-
-- **New-version notice**: a dot on the menu button, no pop-ups; nothing is downloaded by itself.
 - **Drag and drop** a tile or a list row to reorder the channels, in every layout — in 2+8 the first two places are the
   large ones.
 - List view with sortable columns; full-size preview of any channel.
@@ -260,9 +252,6 @@ the exact start times, pauses and the order of split parts.
 - A GPU with a hardware H.264 encoder is recommended; without one a software encoder is used.
 - NDI input and output need [NDI Tools](https://ndi.video/tools/) or the NDI Runtime.
 - DeckLink input needs Blackmagic Desktop Video.
-- **Known issue.** On integrated Intel graphics, many 1080i inputs at once can load the graphics driver so much that the program window
-  stops responding; during a stress test the whole computer froze once. The cause is not confirmed. If this happens, set the environment
-  variable `ISOREC_NO_GPU=1` before starting the program: pictures are then scaled on the CPU. Test your number of channels before a production.
 
 Capacity depends on the encoder. On the test machine (6 threads, Intel Quick Sync) 8 channels of 720p25 H.264 take about
 2.3 CPU cores and 16 channels are the limit. ProRes and software AV1 are encoded on the CPU.
@@ -302,7 +291,6 @@ real program against real senders rather than mocks:
 | Stream copy | file compared with the incoming stream: codec, bitrate, key-frame starts, continuous time stamps |
 | Codecs and containers | every allowed codec × container pair, plus ProRes 1080p in real time |
 | Timecode | LTC decoding and conversion; recordings from an LTC signal through a virtual audio cable |
-| Input signal | simulated DeckLink card: signal lost and restored mid-recording, repeated source failures |
 | Scheduler | start on the planned second, split, late start, live output inside the window; daylight-saving maths |
 | Redundancy | two-folder recording, failure of the second folder, switch to the spare volume |
 | Crash recovery | the program is killed mid-recording, then the files are repaired and verified |

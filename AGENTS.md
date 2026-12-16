@@ -1,6 +1,6 @@
 # ISO Recorder — stan projektu i instrukcje dla kolejnego modelu
 
-Ten plik jest punktem wejścia. Przeczytaj go w całości, zanim cokolwiek zmienisz. Stan na 2026‑11‑12, wersja **4.0**. Wydania od 2.0 są publikowane jako Release na GitHubie.
+Ten plik jest punktem wejścia. Przeczytaj go w całości, zanim cokolwiek zmienisz. Stan na 2026‑12‑15, wersja **4.2**. Wydania od 2.0 są publikowane jako Release na GitHubie.
 
 ## 1. Co to jest
 
@@ -27,7 +27,8 @@ z tłumaczeniami PL, DE, ES, IT, FR.
 ## 3. Co działa (4.0)
 
 - **Wejścia**: generator testowy, ekran i pojedyncze okno (`d3d11screencapturesrc`), kamera z wyborem rozmiaru obrazu
-  (`mfvideosrc`), SRT, RTSP i NDI (`fallbacksrc`; NDI: lista źródeł z sieci w polu Device); dźwięk: sygnał testowy, cisza, dźwięk systemowy (loopback) i wejścia
+  (`mfvideosrc`), SRT, RTSP i NDI (`fallbacksrc`; NDI: lista źródeł z sieci w polu Device), DeckLink (od 3.1, pola karty
+  od 4.2), WebRTC/WHEP (od 3.3); dźwięk: sygnał testowy, cisza, dźwięk systemowy (loopback) i wejścia
   WASAPI, z regulacją głośności.
 - **Nagrywanie**: H.264, H.265, AV1 i ProRes + AAC do MKV, MPEG‑TS, MP4 i MOV (także rosnące); enkoder wybierany próbą (NVENC → Quick Sync → AMF → MF → OpenH264);
   split ręczny i automatyczny; pauza w tym samym pliku; plik opisu `.json` obok nagrania.
@@ -252,6 +253,12 @@ sesji (`m_autoNames`). Pierwszy człon to krótka nazwa typu (Screen / Window / 
     z typami jak we wtyczce: `device-number` to **guint**, `persistent-id` to gint64. `get_int` na guint po cichu zawodzi
     (tak było do 3.9). Wejście wybieraj przez `persistent-id` (`Devices::deckSelector`). Bez karty: `--decklink-selftest`,
     `ISOREC_FAKE_DECKLINK=4` (udawana lista wejść).
+    Pola karty (`InputConfig::deckMode/deckConnection/deckVideoFormat/deckAudioChannels/deckAudioConnection`, listy
+    `Devices::deck*`) trafiają do `Channel::sourceDescription()` przy elementach `dvsrc` / `dasrc`; nieznana wartość
+    (ręcznie edytowana lista) wraca do pierwszej pozycji listy. `decklinkSelfTest` sprawdza te nazwy z enumeracjami
+    wtyczki (bez wtyczki sprawdzenie jest pomijane). Stan sygnału dla zakładki Input: `Channel::decklinkStatus()` czyta
+    właściwość `signal` i capsy `dvsrc` (rozmiar, klatkaż, format pikseli). Uwaga: przy stałym trybie `video-format=auto`
+    oznacza 8-bit YUV, a `mode=auto` + wybrany format daje ostrzeżenie wtyczki „may not work”.
 
 ## 8. Testy (PowerShell, wymagają `ffprobe`)
 
@@ -264,10 +271,8 @@ sesji (`m_autoNames`). Pierwszy człon to krótka nazwa typu (Screen / Window / 
 | `tests\growing_test.ps1` | growing file: MP4 / MOV czytelne i rosnące w trakcie zapisu, split, pauza, zapis podwójny, awaria |
 | `tests\recovery_test.ps1` | odzyskiwanie po zabiciu programu w trakcie nagrania: MKV / TS / MP4 |
 | `tests\dir2_test.ps1` | druga lokalizacja: zapis podwójny, awaria drugiego folderu, folder zapasowy |
-| `tests\update_test.ps1` | informacja o nowej wersji: lista wydań z pliku, tryby, brak sieci |
-| `tests\signal_test.ps1` | udawana karta DeckLink (`--fake-deck`): zanik sygnału, zły format pikseli, pętla restartów, klik w etykietę formatu |
 | `tests\ltc_test.ps1` | timecode z LTC: samokontrola; z VB-CABLE nagrania z LTC, pauza, przesunięcie, brak sygnału |
-| `tests\decklink_test.ps1` | wejścia DeckLink bez karty: odczyt właściwości, wybór wejścia, zapis listy |
+| `tests\decklink_test.ps1` | wejścia DeckLink bez karty: odczyt właściwości, wybór wejścia, pola karty (tryb, złącze, format, dźwięk) i zgodność ich nazw z wtyczką, zapis listy |
 | `tests\codec_test.ps1` | kodeki H.264 / H.265 / AV1 / ProRes w MKV / TS / MP4 / MOV, split i pauza, ProRes 1080p |
 | `tests\copy_test.ps1` | zapis bez ponownego kodowania SRT / RTSP: plik zgodny ze strumieniem, split, pauza, zanik |
 | `tests\sched_test.ps1` | harmonogram: obliczenia okien, start co do klatki, podział, spóźniony start, wyjście na żywo w oknie |
@@ -314,26 +319,21 @@ scripts/                build.ps1, run.ps1, package.ps1
 - Test: `tests\ltc_test.ps1`. Niesprawdzone: sprzetowy generator, NDI, SRT, stream copy.
 - Splash 4.1: `ISO_Recorder_4.1_splash.png` (= `res/splash.png`).
 
-## Sygnal wejscia i etykieta IN / REC (4.2)
+## DeckLink (4.2)
 
-- `Channel::pollSource()` co 1 s: `pollSignal()` (siec: fallbackswitch; DeckLink: wlasciwosc `signal`) i `refreshInputText()`
-  (capsy elementu `vin`, w kopii strumienia `vraw`, w zegarze `gen`). Nowe zrodlo musi miec element o nazwie `vin`.
-- Wybor IN / REC: `ChannelManager::showInputFormat` (wspolny, zapis tylko przy `persistence`). Etykieta: `Channel::formatLabel`.
-- Petla restartow: `m_fastFails` (awaria < 15 s od startu, tylko zrodla lokalne) wydluza przerwy; od drugiej z rzedu nagrywanie
-  wraca po 5 s pracy zrodla. `sourceFailed(text, false)` = bez ponawiania. Jedna awaria daje 2 komunikaty na szynie - drugi
-  jest pomijany (`!m_pipeline`), inaczej wlaczalby ponawianie.
-- Argumenty: `--fake-deck`, `--fake-deck-loss S P`, `--deck-error-at S`, `--deck-error-every S`, `--deck-error-text`,
-  `--show-input`, `--click-format S`.
-- Niesprawdzone: prawdziwa karta DeckLink.
-- Znane, takze przed 4.2: przy 8 kanalach 1080i skalowanych na Intel UHD 630 okno czasem zawisa w `BitBlt` Windows
-  (ok. 1 na 12 uruchomien testowych; z `ISOREC_NO_GPU=1` nie wystapilo w jednej probie). Przyczyna nieznana.
-  **2026-12-15 20:17 taki test z ruchomym, polprzezroczystym oknem na wierzchu zawiesil caly komputer (twardy restart, brak
-  zrzutu).** Nie uruchamiaj serii 8-16 kanalow `--fake-deck` na komputerze wlasciciela bez jego zgody. Zrzuty wielu kanalow
-  rob z `ISOREC_NO_GPU=1`.
-
-## Nowe wersje (4.2)
-
-- `src/core/UpdateChecker.*`: kropka na przycisku menu (`MenuButton` w `MainWindow.cpp`), dwie pozycje w menu, wiersz w About.
-  Bez popupow (decyzja wlasciciela 2026-12-14). Tagi wydan musza miec postac `vX.Y`.
-- Domyslnie zglaszane sa tylko wydania stabilne: pre-release na GitHubie nie zapali kropki.
-- Argumenty: `--update-selftest`, `--update-feed adres`, `--shot-menu plik`, `--shot-about plik`, `--shot-settings plik --tab-updates`.
+- Zakładka Input: **DeckLink mode**, **DeckLink connection**, **DeckLink pixel format**, **DeckLink audio input**,
+  **DeckLink audio channels** — domyślnie `auto` (karta sama wykrywa sygnał). Listy w `Devices::deck*`, wartości
+  w `InputConfig::deckMode/deckConnection/deckVideoFormat/deckAudioChannels/deckAudioConnection`, klucze JSON te same.
+- `mode` obsługuje 67 trybów wtyczki bez rozdzielczości komputerowych (lista z `auto` ma 68 pozycji; SD, 720p,
+  1080i/p, 2K, UHD, DCI, 8K). Listy i nazwy właściwości są sprawdzane w `decklinkSelfTest` z enumeracjami wtyczki;
+  bez wtyczki ten punkt jest pomijany.
+- Stan sygnału: `Channel::decklinkStatus()` czyta `signal` i capsy `dvsrc` (rozmiar, klatkaż, `interlace-mode`, format
+  pikseli); pusty wynik poniżej PAUSED (stan czytany przez `gst_element_get_state`, nie `GST_STATE`). Inspector
+  odświeża etykietę co 1 s; wiersze DeckLink są ukryte dla innych wejść.
+- Pułapki wtyczki: przy stałym `mode` opcja `video-format=auto` zostawia 8-bit YUV (bez błędu), a `mode=auto` + stały
+  format daje ostrzeżenie „may not work”; zły tryb/format kończy się błędem negocjacji. Zmiana pól restartuje kanał,
+  więc są blokowane w trakcie nagrywania.
+- Test: `tests\decklink_test.ps1` — bez karty sprawdza listy, nazwy pól z wtyczką, zapis/wczytanie listy i powrót
+  nieznanych wartości do `auto`. **Nie sprawdzone na prawdziwej karcie** (brak sprzętu), łącznie z dźwiękiem.
+- Zrzut 4.2: `docs/zrzut_4.2.png` (generator testowy). Splash 4.2: `ISO_Recorder_4.2_splash.png` (= `res/splash.png`,
+  `docs/splash.png`; numer zmieniony na 4.2 w tym samym obrazie).

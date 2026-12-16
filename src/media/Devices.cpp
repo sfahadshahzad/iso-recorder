@@ -13,6 +13,16 @@ QString str(const GstStructure* s, const char* field) {
     return v ? QString::fromUtf8(v) : QString();
 }
 
+// Czy enumeracja wlasciwosci elementu wtyczki zna wszystkie nazwy z listy (te same nazwy co w gst-inspect-1.0).
+bool enumHas(GstElement* e, const char* property, const QStringList& values) {
+    GParamSpec* ps = g_object_class_find_property(G_OBJECT_GET_CLASS(e), property);
+    if (!G_IS_PARAM_SPEC_ENUM(ps)) return false;
+    GEnumClass* ec = G_PARAM_SPEC_ENUM(ps)->enum_class;
+    for (const QString& v : values)
+        if (!g_enum_get_value_by_nick(ec, v.toLatin1().constData())) return false;
+    return true;
+}
+
 Devices::All scan() {
     Devices::All out;
     GstDeviceMonitor* mon = gst_device_monitor_new();
@@ -202,6 +212,64 @@ QString Devices::deckSelector(const QList<DeckInput>& inputs, qint64 persistentI
     return QStringLiteral("device-number=%1").arg(at >= 0 ? inputs.at(at).number : number);
 }
 
+// Nazwy wartosci sa takie same jak we wtyczce decklink (gst-inspect-1.0 decklinkvideosrc / decklinkaudiosrc).
+// Tryby obrazu: wszystkie formaty wejscia karty oprocz rozdzielczosci komputerowych (VESA) z tej samej enumeracji,
+// ktore sa trybami wyjscia decklinkvideosink. Zgodnosc nazw z wtyczka sprawdza decklinkSelfTest.
+QStringList Devices::deckModes() {
+    static const QStringList values{QStringLiteral("auto"), QStringLiteral("ntsc"), QStringLiteral("ntsc2398"),
+                                    QStringLiteral("pal"), QStringLiteral("ntsc-p"), QStringLiteral("pal-p"),
+                                    QStringLiteral("1080p2398"), QStringLiteral("1080p24"), QStringLiteral("1080p25"),
+                                    QStringLiteral("1080p2997"), QStringLiteral("1080p30"), QStringLiteral("1080i50"),
+                                    QStringLiteral("1080i5994"), QStringLiteral("1080i60"), QStringLiteral("1080p50"),
+                                    QStringLiteral("1080p5994"), QStringLiteral("1080p60"), QStringLiteral("720p50"),
+                                    QStringLiteral("720p5994"), QStringLiteral("720p60"), QStringLiteral("1556p2398"),
+                                    QStringLiteral("1556p24"), QStringLiteral("1556p25"), QStringLiteral("2kdcip2398"),
+                                    QStringLiteral("2kdcip24"), QStringLiteral("2kdcip25"), QStringLiteral("2kdcip2997"),
+                                    QStringLiteral("2kdcip30"), QStringLiteral("2kdcip50"), QStringLiteral("2kdcip5994"),
+                                    QStringLiteral("2kdcip60"), QStringLiteral("2160p2398"), QStringLiteral("2160p24"),
+                                    QStringLiteral("2160p25"), QStringLiteral("2160p2997"), QStringLiteral("2160p30"),
+                                    QStringLiteral("2160p50"), QStringLiteral("2160p5994"), QStringLiteral("2160p60"),
+                                    QStringLiteral("ntsc-widescreen"), QStringLiteral("ntsc2398-widescreen"),
+                                    QStringLiteral("pal-widescreen"), QStringLiteral("ntsc-p-widescreen"),
+                                    QStringLiteral("pal-p-widescreen"), QStringLiteral("4kdcip2398"),
+                                    QStringLiteral("4kdcip24"), QStringLiteral("4kdcip25"), QStringLiteral("4kdcip2997"),
+                                    QStringLiteral("4kdcip30"), QStringLiteral("4kdcip50"), QStringLiteral("4kdcip5994"),
+                                    QStringLiteral("4kdcip60"), QStringLiteral("8kp2398"), QStringLiteral("8kp24"),
+                                    QStringLiteral("8kp25"), QStringLiteral("8kp2997"), QStringLiteral("8kp30"),
+                                    QStringLiteral("8kp50"), QStringLiteral("8kp5994"), QStringLiteral("8kp60"),
+                                    QStringLiteral("8kdcip2398"), QStringLiteral("8kdcip24"), QStringLiteral("8kdcip25"),
+                                    QStringLiteral("8kdcip2997"), QStringLiteral("8kdcip30"), QStringLiteral("8kdcip50"),
+                                    QStringLiteral("8kdcip5994"), QStringLiteral("8kdcip60")};
+    return values;
+}
+
+QStringList Devices::deckConnections() {
+    static const QStringList values{QStringLiteral("auto"), QStringLiteral("sdi"), QStringLiteral("hdmi"), QStringLiteral("optical-sdi"),
+                                    QStringLiteral("component"), QStringLiteral("composite"), QStringLiteral("svideo")};
+    return values;
+}
+
+QStringList Devices::deckVideoFormats() {
+    static const QStringList values{QStringLiteral("auto"), QStringLiteral("8bit-yuv"), QStringLiteral("10bit-yuv"),
+                                    QStringLiteral("8bit-argb"), QStringLiteral("8bit-bgra"), QStringLiteral("10bit-rgb")};
+    return values;
+}
+
+QStringList Devices::deckAudioChannels() {
+    static const QStringList values{QStringLiteral("2"), QStringLiteral("8"), QStringLiteral("16"), QStringLiteral("max")};
+    return values;
+}
+
+QStringList Devices::deckAudioConnections() {
+    static const QStringList values{QStringLiteral("auto"), QStringLiteral("embedded"), QStringLiteral("aes"),
+                                    QStringLiteral("analog"), QStringLiteral("analog-xlr"), QStringLiteral("analog-rca")};
+    return values;
+}
+
+QString Devices::deckField(const QStringList& values, const QString& value) {
+    return values.contains(value) ? value : values.value(0);
+}
+
 QList<Devices::DeckInput> Devices::decklinks() {
     QList<DeckInput> out;
     if (const int fake = qEnvironmentVariableIntValue("ISOREC_FAKE_DECKLINK"); fake > 0) {
@@ -272,6 +340,32 @@ QString Devices::decklinkSelfTest(int* failed) {
     check("saved persistent-id wins over the name", findDeck(cards, ids[3], cards.at(0).name, 0) == 3);
     check("missing card: not replaced by another input", deckSelector(cards, 7, QStringLiteral("DeckLink Mini"), 0) == QStringLiteral("persistent-id=7"));
     check("no cards: device-number is kept", deckSelector({}, -1, QStringLiteral("DeckLink 3"), 2) == QStringLiteral("device-number=2"));
+    // Pola wybierane w interfejsie: nazwy musza byc zgodne z wtyczka, a nieznana wartosc (z listy kanalow) nie moze trafic do potoku.
+    check("mode list: auto and HD/UHD modes", deckModes().value(0) == QStringLiteral("auto") && deckModes().contains(QStringLiteral("1080p25")) &&
+                                                    deckModes().contains(QStringLiteral("2160p50")));
+    check("connection and pixel format lists: auto first", deckConnections().value(0) == QStringLiteral("auto") &&
+                                                               deckVideoFormats().value(0) == QStringLiteral("auto") &&
+                                                               deckConnections().contains(QStringLiteral("hdmi")) &&
+                                                               deckVideoFormats().contains(QStringLiteral("10bit-yuv")));
+    check("audio fields: channels and connection", deckAudioChannels().contains(QStringLiteral("max")) &&
+                                                       deckAudioConnections().contains(QStringLiteral("embedded")));
+    check("unknown value falls back to auto", deckField(deckModes(), QStringLiteral("bogus")) == QStringLiteral("auto") &&
+                                                  deckField(deckConnections(), QString()) == QStringLiteral("auto") &&
+                                                  deckField(deckVideoFormats(), QStringLiteral("10bit-yuv")) == QStringLiteral("10bit-yuv"));
+    // Nazwy pol musza istniec w enumeracjach wtyczki decklink; bez wtyczki (brak sterownika Desktop Video) sprawdzenie jest pomijane.
+    GstElement* vsrc = gst_element_factory_make("decklinkvideosrc", nullptr);
+    GstElement* asrc = gst_element_factory_make("decklinkaudiosrc", nullptr);
+    if (vsrc && asrc) {
+        check("plugin: video fields match decklinkvideosrc", enumHas(vsrc, "mode", deckModes()) &&
+                                                                 enumHas(vsrc, "connection", deckConnections()) &&
+                                                                 enumHas(vsrc, "video-format", deckVideoFormats()));
+        check("plugin: audio fields match decklinkaudiosrc", enumHas(asrc, "channels", deckAudioChannels()) &&
+                                                                 enumHas(asrc, "connection", deckAudioConnections()));
+    } else {
+        report += QStringLiteral("skip decklink plugin not available\n");
+    }
+    if (vsrc) gst_object_unref(vsrc);
+    if (asrc) gst_object_unref(asrc);
     if (failed) *failed = bad;
     return report + QStringLiteral("errors=%1\n").arg(bad);
 }

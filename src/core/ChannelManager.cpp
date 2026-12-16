@@ -2,6 +2,7 @@
 
 #include "AppSettings.h"
 #include "DiskMonitor.h"
+#include "media/Devices.h"
 #include "util/FileNameTemplate.h"
 #include "util/FrameRate.h"
 #include "Lang.h"
@@ -40,18 +41,6 @@ ChannelManager::ChannelManager(QObject* parent) : QObject(parent) {
     m_autosave.setInterval(2000);
     connect(&m_autosave, &QTimer::timeout, this, &ChannelManager::writeAutosave);
     connect(this, &ChannelManager::listChanged, this, &ChannelManager::markDirty);    // dodanie, usuniecie, kolejnosc
-}
-
-void ChannelManager::setPersistence(bool on) {
-    m_persist = on;
-    if (on) setShowInputFormat(AppSettings::showInputFormat());
-}
-
-void ChannelManager::setShowInputFormat(bool on) {
-    if (on == m_showInput) return;
-    m_showInput = on;
-    if (m_persist) AppSettings::setShowInputFormat(on);
-    emit formatViewChanged();
 }
 
 // Scheduler. Kazda regula to okno "od - do". Na poczatku okna kanal zaczyna nagrywac, na koncu konczy, w trakcie moze
@@ -489,6 +478,11 @@ QJsonObject channelToJson(const Channel* ch) {
                                               {QStringLiteral("deckId"), QString::number(c.in.deckId)},     // tekst: liczba 64-bitowa
                                               {QStringLiteral("deckIndex"), c.in.deckIndex},
                                               {QStringLiteral("deckName"), c.in.deckName},
+                                              {QStringLiteral("deckMode"), c.in.deckMode},
+                                              {QStringLiteral("deckConnection"), c.in.deckConnection},
+                                              {QStringLiteral("deckVideoFormat"), c.in.deckVideoFormat},
+                                              {QStringLiteral("deckAudioChannels"), c.in.deckAudioChannels},
+                                              {QStringLiteral("deckAudioConnection"), c.in.deckAudioConnection},
                                               {QStringLiteral("cameraPath"), c.in.cameraPath},
                                               {QStringLiteral("cameraName"), c.in.cameraName},
                                               {QStringLiteral("audio"), QJsonObject{{QStringLiteral("type"), c.in.audioType},
@@ -542,6 +536,11 @@ ChannelConfig channelFromJson(const QJsonObject& j, int number) {
     bool deckIdOk = false;
     const qint64 deckId = in.value(QStringLiteral("deckId")).toString().toLongLong(&deckIdOk);
     c.in.deckId = deckIdOk && deckId >= 0 ? deckId : -1;
+    c.in.deckMode = Devices::deckField(Devices::deckModes(), in.value(QStringLiteral("deckMode")).toString());
+    c.in.deckConnection = Devices::deckField(Devices::deckConnections(), in.value(QStringLiteral("deckConnection")).toString());
+    c.in.deckVideoFormat = Devices::deckField(Devices::deckVideoFormats(), in.value(QStringLiteral("deckVideoFormat")).toString());
+    c.in.deckAudioChannels = Devices::deckField(Devices::deckAudioChannels(), in.value(QStringLiteral("deckAudioChannels")).toString());
+    c.in.deckAudioConnection = Devices::deckField(Devices::deckAudioConnections(), in.value(QStringLiteral("deckAudioConnection")).toString());
     c.in.cameraPath = in.value(QStringLiteral("cameraPath")).toString();
     c.in.cameraName = in.value(QStringLiteral("cameraName")).toString();
     const QJsonObject au = in.value(QStringLiteral("audio")).toObject();
